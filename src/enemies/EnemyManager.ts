@@ -270,25 +270,40 @@ export class EnemyManager {
 
     const damageFactor = THREE.MathUtils.clamp(damage / 120, 0, 1);
     const forceFactor = THREE.MathUtils.clamp(force / 10, 0, 1);
-    let chance = 0.075 + damageFactor * 0.12 + forceFactor * 0.045;
+    let chance = 0.17 + damageFactor * 0.09 + forceFactor * 0.035;
+
+    // After losing one leg, further hits are more likely to disable the other.
+    const oneLegLost = enemy.leftLegDetached !== enemy.rightLegDetached;
+    if (oneLegLost) chance *= 1.35;
 
     // Heavy / armoured enemies resist dismemberment, but powerful hits can still do it.
     if (enemy.def.id === 'brute') chance *= 0.48;
-    chance = THREE.MathUtils.clamp(chance, 0.06, 0.28);
+    chance = THREE.MathUtils.clamp(chance, 0.12, 0.36);
     if (Math.random() >= chance) return;
 
     const candidates: Array<{
       mesh: THREE.Mesh;
       key: 'leftArmDetached' | 'rightArmDetached' | 'leftLegDetached' | 'rightLegDetached';
+      weight: number;
     }> = [];
-    if (!enemy.leftArmDetached) candidates.push({ mesh: enemy.leftArm, key: 'leftArmDetached' });
-    if (!enemy.rightArmDetached) candidates.push({ mesh: enemy.rightArm, key: 'rightArmDetached' });
-    if (!enemy.leftLegDetached) candidates.push({ mesh: enemy.leftLeg, key: 'leftLegDetached' });
-    if (!enemy.rightLegDetached) candidates.push({ mesh: enemy.rightLeg, key: 'rightLegDetached' });
+    if (!enemy.leftArmDetached) candidates.push({ mesh: enemy.leftArm, key: 'leftArmDetached', weight: 1 });
+    if (!enemy.rightArmDetached) candidates.push({ mesh: enemy.rightArm, key: 'rightArmDetached', weight: 1 });
+    if (!enemy.leftLegDetached) candidates.push({ mesh: enemy.leftLeg, key: 'leftLegDetached', weight: oneLegLost ? 2.4 : 1.65 });
+    if (!enemy.rightLegDetached) candidates.push({ mesh: enemy.rightLeg, key: 'rightLegDetached', weight: oneLegLost ? 2.4 : 1.65 });
     if (candidates.length === 0) return;
 
-    // Randomly choose from all remaining limbs, regardless of impact position.
-    const selected = candidates[Math.floor(Math.random() * candidates.length)];
+    // Randomly choose from remaining parts, with a modest leg bias so crawling can
+    // emerge naturally without requiring the player to aim at a specific body part.
+    const totalWeight = candidates.reduce((total, candidate) => total + candidate.weight, 0);
+    let selection = Math.random() * totalWeight;
+    let selected = candidates[candidates.length - 1];
+    for (const candidate of candidates) {
+      selection -= candidate.weight;
+      if (selection <= 0) {
+        selected = candidate;
+        break;
+      }
+    }
     enemy[selected.key] = true;
 
     selected.mesh.updateWorldMatrix(true, false);
