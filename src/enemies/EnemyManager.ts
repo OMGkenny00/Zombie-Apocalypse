@@ -59,17 +59,16 @@ export function classifyEnemyHitRegion(enemy: EnemyInstance, impactX: number, im
   const localX = (cos * dx - sin * dz) / scale;
   const localZ = (sin * dx + cos * dz) / scale;
 
+  // In this fixed-height top-down shooter, lateral aim zones approximate visible body regions.
+  // Keep the head zone narrow so slight left/right aim offsets can hit limbs instead.
   const headFront = enemy.def.id === 'runner' ? 0.22 : 0.16;
-  if (Math.abs(localX) <= 0.19 && localZ >= headFront && localZ <= 0.56) return 'head';
+  if (Math.abs(localX) <= 0.075 && localZ >= headFront && localZ <= 0.56) return 'head';
 
-  if (localZ >= 0.02 && localZ <= 0.66) {
-    if (Math.abs(localX + 0.39) <= 0.17) return 'leftArm';
-    if (Math.abs(localX - 0.39) <= 0.17) return 'rightArm';
-  }
-
-  if (localZ >= -0.24 && localZ <= 0.20) {
-    if (Math.abs(localX + 0.15) <= 0.13) return 'leftLeg';
-    if (Math.abs(localX - 0.15) <= 0.13) return 'rightLeg';
+  if (localZ >= -0.2 && localZ <= 0.66) {
+    if (Math.abs(localX + 0.39) <= 0.14) return 'leftArm';
+    if (Math.abs(localX - 0.39) <= 0.14) return 'rightArm';
+    if (Math.abs(localX + 0.15) <= 0.085) return 'leftLeg';
+    if (Math.abs(localX - 0.15) <= 0.085) return 'rightLeg';
   }
 
   return 'torso';
