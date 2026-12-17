@@ -43,48 +43,6 @@ export interface EnemyInstance {
   crawling: boolean;
 }
 
-export type EnemyHitRegion = 'head' | 'torso' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg';
-
-/**
- * Classifies a projectile's entry point against the enemy's projected 2.5D silhouette.
- * Current weapons travel on a fixed horizontal plane, so regions are mapped into the
- * enemy's local facing space rather than pretending to have vertical hit scans.
- */
-export function classifyEnemyHitRegion(enemy: EnemyInstance, impactX: number, impactZ: number): EnemyHitRegion {
-  const dx = impactX - enemy.x;
-  const dz = impactZ - enemy.z;
-  const cos = Math.cos(enemy.yaw);
-  const sin = Math.sin(enemy.yaw);
-  const scale = Math.max(0.01, enemy.def.widthScale);
-  const localX = (cos * dx - sin * dz) / scale;
-  const localZ = (sin * dx + cos * dz) / scale;
-
-  // In this fixed-height top-down shooter, lateral aim zones approximate visible body regions.
-  // Keep the head zone narrow so slight left/right aim offsets can hit limbs instead.
-  const headFront = enemy.def.id === 'runner' ? 0.22 : 0.16;
-  if (Math.abs(localX) <= 0.075 && localZ >= headFront && localZ <= 0.56) return 'head';
-
-  if (localZ >= -0.2 && localZ <= 0.66) {
-    if (Math.abs(localX + 0.39) <= 0.14) return 'leftArm';
-    if (Math.abs(localX - 0.39) <= 0.14) return 'rightArm';
-    if (Math.abs(localX + 0.15) <= 0.085) return 'leftLeg';
-    if (Math.abs(localX - 0.15) <= 0.085) return 'rightLeg';
-  }
-
-  return 'torso';
-}
-
-interface DetachedLimb {
-  mesh: THREE.Mesh;
-  vx: number;
-  vy: number;
-  vz: number;
-  spinX: number;
-  spinY: number;
-  spinZ: number;
-  life: number;
-}
-
 export class EnemyManager {
   private enemies: EnemyInstance[] = [];
   private detachedLimbs: DetachedLimb[] = [];
@@ -280,7 +238,6 @@ export class EnemyManager {
     knockback: number,
     onPlayerAoEDamage?: (dmg: number) => void,
     onCameraShake?: (intensity: number) => void,
-    hitRegion: EnemyHitRegion = 'torso',
   ): void {
     if (!enemy.alive) return;
 
@@ -291,77 +248,94 @@ export class EnemyManager {
     enemy.knockVx += dirX * effectiveKb;
     enemy.knockVz += dirZ * effectiveKb;
 
-    if (hitRegion !== 'head' && hitRegion !== 'torso') {
-      this.tryDismember(enemy, hitRegion, amount, dirX, dirZ, knockback);
-    }
+    // Confirmed projectile hits roll independently for an injury. The current
+    // weapon plane is 2.5D, so hit position cannot reliably identify a limb.
+    this.tryRandomDismember(enemy, amount, dirX, dirZ, knockback);
 
     if (enemy.health <= 0) {
-      const headshotKill = hitRegion === 'head' || (isCrit && Math.random() < 0.18);
+      // Make head-burst deaths occasional, with critical hits increasing the odds.
+      const headshotKill = Math.random() < (isCrit ? 0.5 : 0.18);
       this.killEnemy(enemy, headshotKill, onPlayerAoEDamage, onCameraShake);
     }
   }
 
-  private tryDismember(
+  private tryRandomDismember(
     enemy: EnemyInstance,
-    region: EnemyHitRegion,
     damage: number,
     dirX: number,
     dirZ: number,
     force: number,
   ): void {
-    const isBrute = enemy.def.id === 'brute';
-    const minimumDamage = isBrute ? 34 : 14;
-    if (damage < minimumDamage) return;
+    if (damage < 14 || enemy.crawling) return;
 
-    const chance = THREE.MathUtils.clamp(0.12 + damage / 180, 0.12, isBrute ? 0.42 : 0.68);
-    if (Math.random() > chance) return;
+    const damageFactor = THREE.MathUtils.clamp(damage / 120, 0, 1);
+    const forceFactor = THREE.MathUtils.clamp(force / 10, 0, 1);
+    let chance = 0.075 + damageFactor * 0.12 + forceFactor * 0.045;
 
-    let limb: THREE.Mesh | null = null;
-    if (region === 'leftArm' && !enemy.leftArmDetached) {
-      limb = enemy.leftArm;
-      enemy.leftArmDetached = true;
-    } else if (region === 'rightArm' && !enemy.rightArmDetached) {
-      limb = enemy.rightArm;
-      enemy.rightArmDetached = true;
-    } else if (region === 'leftLeg' && !enemy.leftLegDetached) {
-      limb = enemy.leftLeg;
-      enemy.leftLegDetached = true;
-    } else if (region === 'rightLeg' && !enemy.rightLegDetached) {
-      limb = enemy.rightLeg;
-      enemy.rightLegDetached = true;
-    }
-    if (!limb) return;
+    // Heavy / armoured enemies resist dismemberment, but powerful hits can still do it.
+    if (enemy.def.id === 'brute') chance *= 0.48;
+    chance = THREE.MathUtils.clamp(chance, 0.06, 0.28);
+    if (Math.random() >= chance) return;
 
-    limb.updateWorldMatrix(true, false);
-    const worldPosition = limb.getWorldPosition(new THREE.Vector3());
-    const worldQuaternion = limb.getWorldQuaternion(new THREE.Quaternion());
-    const worldScale = limb.getWorldScale(new THREE.Vector3());
-    const detachedMesh = new THREE.Mesh(limb.geometry, (limb.material as THREE.Material).clone());
+    const candidates: Array<{
+      mesh: THREE.Mesh;
+      key: 'leftArmDetached' | 'rightArmDetached' | 'leftLegDetached' | 'rightLegDetached';
+    }> = [];
+    if (!enemy.leftArmDetached) candidates.push({ mesh: enemy.leftArm, key: 'leftArmDetached' });
+    if (!enemy.rightArmDetached) candidates.push({ mesh: enemy.rightArm, key: 'rightArmDetached' });
+    if (!enemy.leftLegDetached) candidates.push({ mesh: enemy.leftLeg, key: 'leftLegDetached' });
+    if (!enemy.rightLegDetached) candidates.push({ mesh: enemy.rightLeg, key: 'rightLegDetached' });
+    if (candidates.length === 0) return;
+
+    // Randomly choose from all remaining limbs, regardless of impact position.
+    const selected = candidates[Math.floor(Math.random() * candidates.length)];
+    enemy[selected.key] = true;
+
+    selected.mesh.updateWorldMatrix(true, false);
+    const worldPosition = selected.mesh.getWorldPosition(new THREE.Vector3());
+    const worldQuaternion = selected.mesh.getWorldQuaternion(new THREE.Quaternion());
+    const worldScale = selected.mesh.getWorldScale(new THREE.Vector3());
+    const detachedMesh = new THREE.Mesh(
+      selected.mesh.geometry,
+      (selected.mesh.material as THREE.Material).clone(),
+    );
     detachedMesh.position.copy(worldPosition);
     detachedMesh.quaternion.copy(worldQuaternion);
     detachedMesh.scale.copy(worldScale);
     detachedMesh.castShadow = true;
+    detachedMesh.frustumCulled = false;
+    detachedMesh.renderOrder = 2;
     this.group.add(detachedMesh);
-    limb.visible = false;
+    selected.mesh.visible = false;
 
-    const impulse = THREE.MathUtils.clamp(2.2 + force * 0.12, 2.5, 8.5);
+    // Keep loose limbs bounded in number so large hordes do not accumulate debris.
+    if (this.detachedLimbs.length >= 64) {
+      const oldest = this.detachedLimbs.shift()!;
+      this.group.remove(oldest.mesh);
+      (oldest.mesh.material as THREE.Material).dispose();
+    }
+
+    const impulse = THREE.MathUtils.clamp(2.2 + force * 0.16, 2.8, 9.5);
     this.detachedLimbs.push({
       mesh: detachedMesh,
-      vx: dirX * impulse + (Math.random() - 0.5) * 1.8,
-      vy: 2.0 + Math.random() * 2.8,
-      vz: dirZ * impulse + (Math.random() - 0.5) * 1.8,
-      spinX: (Math.random() - 0.5) * 12,
-      spinY: (Math.random() - 0.5) * 12,
-      spinZ: (Math.random() - 0.5) * 12,
-      life: 2.8,
+      vx: dirX * impulse + (Math.random() - 0.5) * 2.2,
+      vy: 2.4 + Math.random() * 3.2,
+      vz: dirZ * impulse + (Math.random() - 0.5) * 2.2,
+      spinX: (Math.random() - 0.5) * 14,
+      spinY: (Math.random() - 0.5) * 14,
+      spinZ: (Math.random() - 0.5) * 14,
+      life: 4.5,
     });
 
-    this.particles.spawnBloodBurst(enemy.x, worldPosition.y, enemy.z, dirX, dirZ, 8, false);
+    this.particles.spawnBloodBurst(enemy.x, worldPosition.y, enemy.z, dirX, dirZ, 12, false);
 
-    if (enemy.leftLegDetached && enemy.rightLegDetached) {
+    // Only the smaller basic zombie silhouettes become crawlers after losing both legs.
+    const canCrawl = enemy.def.category === 'basic' && enemy.def.widthScale <= 1.05;
+    if (canCrawl && enemy.leftLegDetached && enemy.rightLegDetached) {
       enemy.crawling = true;
-      enemy.vx *= 0.35;
-      enemy.vz *= 0.35;
+      enemy.vx *= 0.25;
+      enemy.vz *= 0.25;
+      enemy.bodyPivot.position.y = 0.2;
     }
   }
 
@@ -379,13 +353,22 @@ export class EnemyManager {
 
       if (limb.mesh.position.y < 0.06) {
         limb.mesh.position.y = 0.06;
-        if (Math.abs(limb.vy) > 1.1) limb.vy = -limb.vy * 0.22;
+        if (Math.abs(limb.vy) > 1.1) limb.vy = -limb.vy * 0.2;
         else limb.vy = 0;
-        limb.vx *= 0.72;
-        limb.vz *= 0.72;
-        limb.spinX *= 0.72;
-        limb.spinY *= 0.72;
-        limb.spinZ *= 0.72;
+        limb.vx *= 0.78;
+        limb.vz *= 0.78;
+        limb.spinX *= 0.76;
+        limb.spinY *= 0.76;
+        limb.spinZ *= 0.76;
+      }
+
+      // Fade detached pieces shortly before cleanup, keeping them visible in combat.
+      if (limb.life < 0.75) {
+        const material = limb.mesh.material as THREE.Material & { opacity?: number; transparent?: boolean };
+        if ('opacity' in material) {
+          material.transparent = true;
+          material.opacity = Math.max(0, limb.life / 0.75);
+        }
       }
 
       if (limb.life <= 0) {
@@ -409,7 +392,7 @@ export class EnemyManager {
 
     if (isHeadshot) {
       enemy.headMesh.visible = false;
-      const explosiveHeadshot = Math.random() < 0.62;
+      const explosiveHeadshot = Math.random() < 0.72;
       this.particles.spawnBloodBurst(
         enemy.x,
         enemy.def.heightScale * 1.5,
@@ -599,7 +582,7 @@ export class EnemyManager {
       e.knockVz = THREE.MathUtils.damp(e.knockVz, 0, 10, dt);
 
       const legMobility = e.crawling
-        ? 0.48
+        ? (e.leftArmDetached && e.rightArmDetached ? 0.24 : 0.42)
         : (e.leftLegDetached || e.rightLegDetached ? 0.76 : 1);
       const effectiveSpeed = e.speed * legMobility;
       const effectiveAttackRange = e.crawling ? 0.98 : e.def.attackRange;
@@ -642,11 +625,12 @@ export class EnemyManager {
       const speedMag = Math.hypot(e.vx, e.vz);
       e.walkCycle += dt * Math.max(2.5, speedMag * 1.9);
       if (e.crawling) {
+        // Lay the small zombie forward and animate its arms against the ground.
         e.bodyPivot.rotation.x = Math.PI / 2;
-        e.bodyPivot.position.y = 0.24;
-        const crawlSwing = moveActive ? Math.sin(e.walkCycle * 1.35) * 0.48 : 0;
-        if (!e.leftArmDetached) e.leftArm.rotation.x = crawlSwing;
-        if (!e.rightArmDetached) e.rightArm.rotation.x = -crawlSwing;
+        e.bodyPivot.position.y = 0.2;
+        const crawlSwing = moveActive ? Math.sin(e.walkCycle * 1.35) * 0.28 : 0;
+        if (!e.leftArmDetached) e.leftArm.rotation.set(-Math.PI / 2, 0, crawlSwing);
+        if (!e.rightArmDetached) e.rightArm.rotation.set(-Math.PI / 2, 0, -crawlSwing);
       } else {
         e.bodyPivot.rotation.x = 0;
         e.bodyPivot.position.y = 0;
@@ -677,8 +661,8 @@ export class EnemyManager {
       // Arm lunge animation; detached arms remain absent.
       if (!e.crawling) {
         const lunge = e.attackTimer > e.def.attackCooldown * 0.65 ? -0.55 : Math.sin(e.walkCycle * 0.5) * 0.12;
-        if (!e.leftArmDetached) e.leftArm.rotation.x = lunge;
-        if (!e.rightArmDetached) e.rightArm.rotation.x = lunge;
+        if (!e.leftArmDetached) e.leftArm.rotation.set(lunge, 0, 0);
+        if (!e.rightArmDetached) e.rightArm.rotation.set(lunge, 0, 0);
       }
     }
   }
