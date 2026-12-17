@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { AudioManager } from '../audio/AudioManager';
 import { EventBus } from '../core/EventBus';
 import { ParticleManager } from '../effects/ParticleManager';
-import { EnemyInstance } from '../enemies/EnemyManager';
+import { classifyEnemyHitRegion, type EnemyHitRegion, type EnemyInstance } from '../enemies/EnemyManager';
 import { CollisionSystem } from '../utils/CollisionSystem';
 
 interface Projectile {
@@ -119,6 +119,7 @@ export class ProjectileManager {
       dirX: number,
       dirZ: number,
       knockback: number,
+      hitRegion: EnemyHitRegion,
     ) => void,
     showBlood: boolean,
   ): void {
@@ -158,10 +159,27 @@ export class ProjectileManager {
 
         if (dx * dx + dz * dz <= hitRadius * hitRadius) {
           p.hitIds.add(enemy.uid);
-          const isCrit = Math.random() < p.critChance;
-          const dmg = Math.round(p.damage * (isCrit ? p.critMultiplier : 1));
+          const impactX = enemy.x - p.dirX * enemy.def.radius * 0.72;
+          const impactZ = enemy.z - p.dirZ * enemy.def.radius * 0.72;
+          let hitRegion = classifyEnemyHitRegion(enemy, impactX, impactZ);
 
-          onHitEnemy(enemy, dmg, isCrit, p.dirX, p.dirZ, p.knockback);
+          // The fixed-height top-down projectile is a 2.5D approximation. Keep
+          // frontal head hits impactful without making every centered shot one.
+          if (hitRegion === 'head' && Math.random() > 0.28) hitRegion = 'torso';
+
+          const rolledCrit = Math.random() < p.critChance;
+          const isHeadshot = hitRegion === 'head';
+          const isCrit = rolledCrit || isHeadshot;
+          const regionMultiplier = isHeadshot
+            ? 2.0
+            : hitRegion === 'torso'
+              ? 1
+              : 0.82;
+          const dmg = Math.round(
+            p.damage * (rolledCrit ? p.critMultiplier : 1) * regionMultiplier,
+          );
+
+          onHitEnemy(enemy, dmg, isCrit, p.dirX, p.dirZ, p.knockback, hitRegion);
           this.audio.playZombieHit(isCrit);
 
           if (showBlood) {
