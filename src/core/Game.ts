@@ -718,7 +718,7 @@ export class Game {
     this.projectiles.update(
       dt,
       this.enemies.getActiveEnemies(),
-      (enemy, damage, isCrit, dirX, dirZ, knockback) => {
+      (enemy, damage, isCrit, dirX, dirZ, knockback, hitRegion) => {
         this.enemies.damageEnemy(
           enemy,
           damage,
@@ -735,6 +735,7 @@ export class Game {
             }
           },
           (shake) => this.cameraController.addShake(shake, this.settings.screenShake),
+          hitRegion,
         );
       },
       this.settings.bloodEffects,

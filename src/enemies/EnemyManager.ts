@@ -36,10 +36,58 @@ export interface EnemyInstance {
   dying: boolean;
   avoidDir: number;
   stuckTimer: number;
+  leftArmDetached: boolean;
+  rightArmDetached: boolean;
+  leftLegDetached: boolean;
+  rightLegDetached: boolean;
+  crawling: boolean;
+}
+
+export type EnemyHitRegion = 'head' | 'torso' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg';
+
+/**
+ * Classifies a projectile's entry point against the enemy's projected 2.5D silhouette.
+ * Current weapons travel on a fixed horizontal plane, so regions are mapped into the
+ * enemy's local facing space rather than pretending to have vertical hit scans.
+ */
+export function classifyEnemyHitRegion(enemy: EnemyInstance, impactX: number, impactZ: number): EnemyHitRegion {
+  const dx = impactX - enemy.x;
+  const dz = impactZ - enemy.z;
+  const cos = Math.cos(enemy.yaw);
+  const sin = Math.sin(enemy.yaw);
+  const scale = Math.max(0.01, enemy.def.widthScale);
+  const localX = (cos * dx - sin * dz) / scale;
+  const localZ = (sin * dx + cos * dz) / scale;
+
+  // In this fixed-height top-down shooter, lateral aim zones approximate visible body regions.
+  // Keep the head zone narrow so slight left/right aim offsets can hit limbs instead.
+  const headFront = enemy.def.id === 'runner' ? 0.22 : 0.16;
+  if (Math.abs(localX) <= 0.075 && localZ >= headFront && localZ <= 0.56) return 'head';
+
+  if (localZ >= -0.2 && localZ <= 0.66) {
+    if (Math.abs(localX + 0.39) <= 0.14) return 'leftArm';
+    if (Math.abs(localX - 0.39) <= 0.14) return 'rightArm';
+    if (Math.abs(localX + 0.15) <= 0.085) return 'leftLeg';
+    if (Math.abs(localX - 0.15) <= 0.085) return 'rightLeg';
+  }
+
+  return 'torso';
+}
+
+interface DetachedLimb {
+  mesh: THREE.Mesh;
+  vx: number;
+  vy: number;
+  vz: number;
+  spinX: number;
+  spinY: number;
+  spinZ: number;
+  life: number;
 }
 
 export class EnemyManager {
   private enemies: EnemyInstance[] = [];
+  private detachedLimbs: DetachedLimb[] = [];
   private group = new THREE.Group();
   private grid = new SpatialGrid<EnemyInstance>(3.5);
   private neighborScratch: EnemyInstance[] = [];
@@ -200,6 +248,11 @@ export class EnemyManager {
       dying: false,
       avoidDir: Math.random() > 0.5 ? 1 : -1,
       stuckTimer: 0,
+      leftArmDetached: false,
+      rightArmDetached: false,
+      leftLegDetached: false,
+      rightLegDetached: false,
+      crawling: false,
     };
 
     this.enemies.push(inst);
@@ -227,6 +280,7 @@ export class EnemyManager {
     knockback: number,
     onPlayerAoEDamage?: (dmg: number) => void,
     onCameraShake?: (intensity: number) => void,
+    hitRegion: EnemyHitRegion = 'torso',
   ): void {
     if (!enemy.alive) return;
 
@@ -237,8 +291,108 @@ export class EnemyManager {
     enemy.knockVx += dirX * effectiveKb;
     enemy.knockVz += dirZ * effectiveKb;
 
+    if (hitRegion !== 'head' && hitRegion !== 'torso') {
+      this.tryDismember(enemy, hitRegion, amount, dirX, dirZ, knockback);
+    }
+
     if (enemy.health <= 0) {
-      this.killEnemy(enemy, isCrit, onPlayerAoEDamage, onCameraShake);
+      const headshotKill = hitRegion === 'head' || (isCrit && Math.random() < 0.18);
+      this.killEnemy(enemy, headshotKill, onPlayerAoEDamage, onCameraShake);
+    }
+  }
+
+  private tryDismember(
+    enemy: EnemyInstance,
+    region: EnemyHitRegion,
+    damage: number,
+    dirX: number,
+    dirZ: number,
+    force: number,
+  ): void {
+    const isBrute = enemy.def.id === 'brute';
+    const minimumDamage = isBrute ? 34 : 14;
+    if (damage < minimumDamage) return;
+
+    const chance = THREE.MathUtils.clamp(0.12 + damage / 180, 0.12, isBrute ? 0.42 : 0.68);
+    if (Math.random() > chance) return;
+
+    let limb: THREE.Mesh | null = null;
+    if (region === 'leftArm' && !enemy.leftArmDetached) {
+      limb = enemy.leftArm;
+      enemy.leftArmDetached = true;
+    } else if (region === 'rightArm' && !enemy.rightArmDetached) {
+      limb = enemy.rightArm;
+      enemy.rightArmDetached = true;
+    } else if (region === 'leftLeg' && !enemy.leftLegDetached) {
+      limb = enemy.leftLeg;
+      enemy.leftLegDetached = true;
+    } else if (region === 'rightLeg' && !enemy.rightLegDetached) {
+      limb = enemy.rightLeg;
+      enemy.rightLegDetached = true;
+    }
+    if (!limb) return;
+
+    limb.updateWorldMatrix(true, false);
+    const worldPosition = limb.getWorldPosition(new THREE.Vector3());
+    const worldQuaternion = limb.getWorldQuaternion(new THREE.Quaternion());
+    const worldScale = limb.getWorldScale(new THREE.Vector3());
+    const detachedMesh = new THREE.Mesh(limb.geometry, (limb.material as THREE.Material).clone());
+    detachedMesh.position.copy(worldPosition);
+    detachedMesh.quaternion.copy(worldQuaternion);
+    detachedMesh.scale.copy(worldScale);
+    detachedMesh.castShadow = true;
+    this.group.add(detachedMesh);
+    limb.visible = false;
+
+    const impulse = THREE.MathUtils.clamp(2.2 + force * 0.12, 2.5, 8.5);
+    this.detachedLimbs.push({
+      mesh: detachedMesh,
+      vx: dirX * impulse + (Math.random() - 0.5) * 1.8,
+      vy: 2.0 + Math.random() * 2.8,
+      vz: dirZ * impulse + (Math.random() - 0.5) * 1.8,
+      spinX: (Math.random() - 0.5) * 12,
+      spinY: (Math.random() - 0.5) * 12,
+      spinZ: (Math.random() - 0.5) * 12,
+      life: 2.8,
+    });
+
+    this.particles.spawnBloodBurst(enemy.x, worldPosition.y, enemy.z, dirX, dirZ, 8, false);
+
+    if (enemy.leftLegDetached && enemy.rightLegDetached) {
+      enemy.crawling = true;
+      enemy.vx *= 0.35;
+      enemy.vz *= 0.35;
+    }
+  }
+
+  private updateDetachedLimbs(dt: number): void {
+    for (let i = this.detachedLimbs.length - 1; i >= 0; i--) {
+      const limb = this.detachedLimbs[i];
+      limb.life -= dt;
+      limb.vy -= 18 * dt;
+      limb.mesh.position.x += limb.vx * dt;
+      limb.mesh.position.y += limb.vy * dt;
+      limb.mesh.position.z += limb.vz * dt;
+      limb.mesh.rotation.x += limb.spinX * dt;
+      limb.mesh.rotation.y += limb.spinY * dt;
+      limb.mesh.rotation.z += limb.spinZ * dt;
+
+      if (limb.mesh.position.y < 0.06) {
+        limb.mesh.position.y = 0.06;
+        if (Math.abs(limb.vy) > 1.1) limb.vy = -limb.vy * 0.22;
+        else limb.vy = 0;
+        limb.vx *= 0.72;
+        limb.vz *= 0.72;
+        limb.spinX *= 0.72;
+        limb.spinY *= 0.72;
+        limb.spinZ *= 0.72;
+      }
+
+      if (limb.life <= 0) {
+        this.group.remove(limb.mesh);
+        (limb.mesh.material as THREE.Material).dispose();
+        this.detachedLimbs.splice(i, 1);
+      }
     }
   }
 
@@ -255,13 +409,14 @@ export class EnemyManager {
 
     if (isHeadshot) {
       enemy.headMesh.visible = false;
+      const explosiveHeadshot = Math.random() < 0.62;
       this.particles.spawnBloodBurst(
         enemy.x,
         enemy.def.heightScale * 1.5,
         enemy.z,
         0,
         0,
-        14,
+        explosiveHeadshot ? 26 : 14,
         true,
       );
     }
@@ -361,6 +516,8 @@ export class EnemyManager {
     onExplosionCheckPlayer: (ex: number, ez: number, radius: number, dmg: number) => void,
     onCameraShake?: (intensity: number) => void,
   ): void {
+    this.updateDetachedLimbs(dt);
+
     // Rebuild spatial hash grid for fast neighbor separation
     this.grid.clear();
     for (let i = 0; i < this.enemies.length; i++) {
@@ -441,9 +598,14 @@ export class EnemyManager {
       e.knockVx = THREE.MathUtils.damp(e.knockVx, 0, 10, dt);
       e.knockVz = THREE.MathUtils.damp(e.knockVz, 0, 10, dt);
 
-      const moveActive = distToPlayer > e.def.attackRange * 0.72;
-      const desiredVx = (moveActive ? dirX * e.speed : 0) + sepX;
-      const desiredVz = (moveActive ? dirZ * e.speed : 0) + sepZ;
+      const legMobility = e.crawling
+        ? 0.48
+        : (e.leftLegDetached || e.rightLegDetached ? 0.76 : 1);
+      const effectiveSpeed = e.speed * legMobility;
+      const effectiveAttackRange = e.crawling ? 0.98 : e.def.attackRange;
+      const moveActive = distToPlayer > effectiveAttackRange * 0.72;
+      const desiredVx = (moveActive ? dirX * effectiveSpeed : 0) + sepX;
+      const desiredVz = (moveActive ? dirZ * effectiveSpeed : 0) + sepZ;
 
       e.vx = THREE.MathUtils.damp(e.vx, desiredVx, 10, dt);
       e.vz = THREE.MathUtils.damp(e.vz, desiredVz, 10, dt);
@@ -476,15 +638,25 @@ export class EnemyManager {
       e.group.position.set(e.x, 0, e.z);
       e.bodyPivot.rotation.y = e.yaw;
 
-      // Walk & attack animation
+      // Walk / crawl animation
       const speedMag = Math.hypot(e.vx, e.vz);
       e.walkCycle += dt * Math.max(2.5, speedMag * 1.9);
-      const legSwing = moveActive ? Math.sin(e.walkCycle) * 0.55 : 0;
-      e.leftLeg.rotation.x = legSwing;
-      e.rightLeg.rotation.x = -legSwing;
+      if (e.crawling) {
+        e.bodyPivot.rotation.x = Math.PI / 2;
+        e.bodyPivot.position.y = 0.24;
+        const crawlSwing = moveActive ? Math.sin(e.walkCycle * 1.35) * 0.48 : 0;
+        if (!e.leftArmDetached) e.leftArm.rotation.x = crawlSwing;
+        if (!e.rightArmDetached) e.rightArm.rotation.x = -crawlSwing;
+      } else {
+        e.bodyPivot.rotation.x = 0;
+        e.bodyPivot.position.y = 0;
+        const legSwing = moveActive ? Math.sin(e.walkCycle) * 0.55 : 0;
+        if (!e.leftLegDetached) e.leftLeg.rotation.x = legSwing;
+        if (!e.rightLegDetached) e.rightLeg.rotation.x = -legSwing;
+      }
 
       // Attack player when in reach
-      if (distToPlayer <= e.def.attackRange + playerRadius * 0.5 && e.attackTimer <= 0) {
+      if (distToPlayer <= effectiveAttackRange + playerRadius * 0.5 && e.attackTimer <= 0) {
         if (e.def.id === 'exploder') {
           // Exploder detonates on contact
           this.killEnemy(
@@ -496,13 +668,18 @@ export class EnemyManager {
           continue;
         }
         e.attackTimer = e.def.attackCooldown;
-        onAttackPlayer(e.damage);
+        const missingArms = Number(e.leftArmDetached) + Number(e.rightArmDetached);
+        const armDamageFactor = missingArms === 2 ? 0.35 : missingArms === 1 ? 0.72 : 1;
+        const crawlDamageFactor = e.crawling ? 0.62 : 1;
+        onAttackPlayer(Math.max(1, Math.round(e.damage * armDamageFactor * crawlDamageFactor)));
       }
 
-      // Arm lunge oscillation
-      const lunge = e.attackTimer > e.def.attackCooldown * 0.65 ? -0.55 : Math.sin(e.walkCycle * 0.5) * 0.12;
-      e.leftArm.rotation.x = lunge;
-      e.rightArm.rotation.x = lunge;
+      // Arm lunge animation; detached arms remain absent.
+      if (!e.crawling) {
+        const lunge = e.attackTimer > e.def.attackCooldown * 0.65 ? -0.55 : Math.sin(e.walkCycle * 0.5) * 0.12;
+        if (!e.leftArmDetached) e.leftArm.rotation.x = lunge;
+        if (!e.rightArmDetached) e.rightArm.rotation.x = lunge;
+      }
     }
   }
 
@@ -518,5 +695,10 @@ export class EnemyManager {
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       this.disposeEnemyAt(i);
     }
+    for (const limb of this.detachedLimbs) {
+      this.group.remove(limb.mesh);
+      (limb.mesh.material as THREE.Material).dispose();
+    }
+    this.detachedLimbs.length = 0;
   }
 }
