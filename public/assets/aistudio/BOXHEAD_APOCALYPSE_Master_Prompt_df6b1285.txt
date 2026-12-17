@@ -1,0 +1,1751 @@
+# PROJECT MASTER PROMPT — WORKING TITLE: BOXHEAD: APOCALYPSE
+
+## 1. YOUR ROLE AND OBJECTIVE
+
+You are acting as a senior game developer, gameplay programmer, technical artist, systems designer and software architect.
+
+Your task is to design and develop a fully playable 3D top-down zombie survival game inspired by the classic Boxhead games, but significantly expanded in scope, mechanics, visuals and replayability.
+
+This is not intended to be a simple visual prototype or a static game demonstration.
+
+The objective is to create the foundation of a complete, expandable game, with functional gameplay systems, modular architecture, responsive controls, enemy AI, progression, procedural environments and a scalable content structure.
+
+The game should retain the recognisable identity and addictive gameplay loop of Boxhead while introducing modern 3D environments, camera control, deeper progression, more sophisticated combat and real-world map generation.
+
+### Core design philosophy
+
+1. Gameplay must come before visual complexity.
+2. Every implemented feature must actually function.
+3. Systems must be modular and reusable.
+4. The game must remain performant with large numbers of enemies and environmental objects.
+5. The visual style should be distinctive and consistent.
+6. All major systems must be designed for future expansion.
+7. Do not implement placeholder buttons that pretend to work.
+8. Do not sacrifice existing functionality when adding new features.
+
+If a feature is too ambitious to implement completely in the first iteration, create a properly structured foundation and clearly identify what remains to be implemented.
+
+Do not attempt to simulate an entire finished game with hardcoded demonstrations.
+
+---
+
+# 2. TECHNICAL FOUNDATION
+
+## Recommended technology
+
+Build the initial version as a browser-based 3D game.
+
+Preferred technology:
+
+- TypeScript.
+- Three.js for 3D rendering.
+- Vite for development and building.
+- Rapier.js for physics and collision handling.
+- HTML/CSS for menus and interface elements.
+- Web Audio API for sound management.
+- IndexedDB or an equivalent persistent storage solution for local save data.
+
+Use additional libraries only when they genuinely improve the project.
+
+If a different architecture is technically more suitable, explain why before changing the foundation.
+
+### Architecture requirements
+
+Use a modular architecture.
+
+Separate the game into logical systems and independent modules.
+
+Suggested structure:
+
+/src
+  /core
+    Game.ts
+    GameLoop.ts
+    GameState.ts
+    EventBus.ts
+    SceneManager.ts
+
+  /player
+    PlayerController.ts
+    PlayerMovement.ts
+    PlayerCombat.ts
+    PlayerHealth.ts
+    PlayerAnimation.ts
+
+  /camera
+    CameraController.ts
+    CameraCollision.ts
+
+  /enemies
+    EnemyBase.ts
+    EnemyManager.ts
+    EnemyAI.ts
+    EnemyTypes.ts
+    EnemyDamage.ts
+    EnemyDismemberment.ts
+    BossController.ts
+
+  /weapons
+    WeaponBase.ts
+    WeaponManager.ts
+    ProjectileManager.ts
+    WeaponDefinitions.ts
+
+  /building
+    BuildManager.ts
+    BuildableBase.ts
+    BuildableDefinitions.ts
+
+  /world
+    WorldManager.ts
+    ProceduralGenerator.ts
+    BuildingGenerator.ts
+    RoadGenerator.ts
+    DecorationGenerator.ts
+    WorldStreaming.ts
+
+  /maps
+    MapProvider.ts
+    GeographicData.ts
+    CoordinateConverter.ts
+    RealWorldMapGenerator.ts
+
+  /gameModes
+    NormalMode.ts
+    RoguelikeMode.ts
+    FreeRoamMode.ts
+
+  /progression
+    PlayerProgression.ts
+    UnlockManager.ts
+    SkillTree.ts
+    SkillDefinitions.ts
+
+  /economy
+    ShopManager.ts
+    InventoryManager.ts
+    CurrencyManager.ts
+
+  /ui
+    MainMenu.ts
+    HUD.ts
+    ShopUI.ts
+    PauseMenu.ts
+    SettingsMenu.ts
+    SkillTreeUI.ts
+    MapSelectionUI.ts
+
+  /effects
+    ParticleManager.ts
+    BloodEffects.ts
+    ExplosionEffects.ts
+    ImpactEffects.ts
+    ScreenEffects.ts
+
+  /audio
+    AudioManager.ts
+
+  /data
+    weapons.json
+    enemies.json
+    skills.json
+    buildables.json
+    progression.json
+
+  /utils
+
+The structure is a guideline. Adjust it when necessary, but maintain clear separation of responsibilities.
+
+Avoid putting the entire game inside one enormous component or source file.
+
+All systems should communicate through well-defined interfaces or an event system.
+
+Use configurable data definitions for weapons, enemies, skills and upgrades wherever practical.
+
+---
+
+# 3. GAME MODES
+
+The game must feature three distinct modes.
+
+## A. NORMAL MODE — SURVIVAL
+
+The classic Boxhead-inspired experience.
+
+The player must survive increasingly difficult waves of zombies.
+
+Gameplay loop:
+
+1. Player enters a selected map.
+2. A wave begins.
+3. Zombies spawn around the player.
+4. Player eliminates enemies.
+5. Wave completion is detected.
+6. The player receives currency and rewards.
+7. A shop becomes available.
+8. The player purchases weapons, ammunition, equipment, buildables and upgrades.
+9. The next wave begins.
+
+### Wave progression
+
+Each wave should progressively increase:
+
+- Enemy quantity.
+- Enemy health.
+- Enemy damage.
+- Enemy movement speed.
+- Enemy variety.
+- Spawn frequency.
+- Enemy group size.
+- Difficulty of enemy combinations.
+
+Difficulty must scale through configurable formulas rather than arbitrary hardcoded values.
+
+Introduce occasional special waves.
+
+Examples:
+- Horde wave.
+- Fast zombie wave.
+- Armoured zombie wave.
+- Explosive zombie wave.
+- Mixed enemy wave.
+- Elite enemy wave.
+
+### Boss encounters
+
+Introduce boss encounters at configurable intervals.
+
+For example, after every five waves, a boss encounter can occur.
+
+Bosses should have:
+
+- Unique appearance.
+- Larger physical scale.
+- Distinct attack patterns.
+- Increased health.
+- Special abilities.
+- Telegraphing before powerful attacks.
+- Unique animations.
+- Boss health bar.
+- Special rewards.
+
+Bosses should feel significantly different from ordinary zombies.
+
+Do not simply create a large zombie with more health.
+
+## B. ROGUELIKE MODE
+
+A run-based survival experience.
+
+The player begins with a basic loadout and gradually becomes more powerful through randomised upgrades.
+
+Rules:
+
+- No shop access.
+- No purchasing items during a run.
+- Each completed round provides a random upgrade selection.
+- The player chooses one upgrade from a selection of options.
+- Upgrade combinations should create different builds.
+- Upgrades should be drawn from configurable rarity pools.
+- Some upgrades should have synergies.
+- Certain upgrades should modify weapons, movement, health, ammunition or abilities.
+
+Examples:
+
+- Increased fire rate.
+- Increased critical hit chance.
+- Explosive ammunition.
+- Increased movement speed.
+- Reduced dash cooldown.
+- Increased projectile penetration.
+- Regeneration.
+- Additional projectiles.
+- Increased magazine capacity.
+- Increased explosive radius.
+- Increased damage against bosses.
+
+Include:
+- Common upgrades.
+- Uncommon upgrades.
+- Rare upgrades.
+- Epic upgrades.
+- Legendary upgrades.
+
+The difficulty should increase with each round.
+
+Bosses should appear at predetermined progression intervals.
+
+A completed or failed run should record statistics.
+
+The skill tree must not carry over between runs.
+
+## C. FREE ROAM MODE
+
+An open-ended exploration and survival mode.
+
+The player can explore the selected map without wave-based progression.
+
+The world should continuously populate with zombies, groups, hordes and occasional bosses.
+
+Features:
+
+- No mandatory wave structure.
+- Exploration without time limits.
+- Random enemy encounters.
+- Random loot.
+- Lootable buildings.
+- Random events.
+- Hidden locations.
+- Supply caches.
+- Abandoned vehicles.
+- Special encounters.
+- Randomly spawning shops.
+- Optional combat challenges.
+
+### Free roam loadout
+
+Before entering the map, the player selects a loadout using previously unlocked equipment.
+
+The player should be able to select:
+
+- Primary weapon.
+- Secondary weapon.
+- Melee weapon.
+- Equipment.
+- Buildable items.
+- Companion.
+- Outfit.
+
+The available equipment must respect permanent unlock progression.
+
+### Random shops
+
+Shops can spawn at different locations throughout the world.
+
+They should offer:
+
+- Weapons.
+- Ammunition.
+- Health items.
+- Armour.
+- Equipment.
+- Buildables.
+- Skill tree upgrades.
+
+The shop inventory should be randomised within configurable restrictions.
+
+### World events
+
+Introduce optional random events:
+
+- Large zombie hordes.
+- Elite zombie encounters.
+- Supply drops.
+- Rescue opportunities.
+- Boss appearances.
+- Special loot locations.
+
+Events should be communicated through the HUD.
+
+---
+
+# 4. REAL-WORLD MAP GENERATION SYSTEM
+
+This is one of the most important and defining features of the game.
+
+The objective is to allow players to select an actual geographical location and transform its street layout and buildings into a playable 3D game environment.
+
+The game should not use actual Google Maps imagery as its playable environment.
+
+Instead, use geographical data as a blueprint for procedural 3D reconstruction.
+
+## Map selection
+
+Create a map selection interface.
+
+The player should be able to:
+
+- Search for a city.
+- Search for an address.
+- Search for a neighbourhood.
+- Select a location using a map.
+- Choose an initial generation radius.
+- Start the game at the selected location.
+
+Examples:
+
+- Lisbon, Portugal.
+- London, United Kingdom.
+- New York, USA.
+- Tokyo, Japan.
+
+The system should convert the selected geographical location into a game-world coordinate system.
+
+## Geographic data acquisition
+
+Design an interchangeable map data provider.
+
+Investigate suitable sources such as:
+
+- OpenStreetMap.
+- Overpass API.
+- OSM building footprint data.
+- Official Google Maps Platform APIs where appropriate.
+- Other suitable geographical datasets.
+
+Do not scrape Google Maps or use Google Maps visual tiles as a substitute for permitted geographical data.
+
+Respect API terms, attribution requirements, rate limits and licensing.
+
+Do not expose API keys in client-side source code.
+
+Create an abstraction so different geographical data providers can be integrated later without rewriting the procedural generation system.
+
+## Geographic translation layer
+
+Convert geographic data into playable 3D objects.
+
+The system should recognise:
+
+### Roads
+- Main roads.
+- Secondary roads.
+- Residential streets.
+- Intersections.
+- Pedestrian paths.
+- Sidewalks.
+- Parking areas.
+
+### Buildings
+- Building footprints.
+- Building dimensions.
+- Building orientation.
+- Building height, when available.
+- Building category, when available.
+
+### Other geographical objects
+- Parks.
+- Open spaces.
+- Water features.
+- Bridges.
+- Trees.
+- Street furniture.
+- Public spaces.
+
+## Procedural building generation
+
+Convert building footprints into block-based 3D buildings.
+
+Each building should have:
+
+- Appropriate footprint.
+- Appropriate height.
+- Correct orientation.
+- Distinct building shape.
+- Roof geometry.
+- Doors.
+- Windows.
+- Basic architectural details.
+
+Building appearance should be generated from building categories and procedural variation.
+
+Examples:
+
+- Residential buildings.
+- Apartment blocks.
+- Shops.
+- Warehouses.
+- Offices.
+- Industrial buildings.
+- Commercial buildings.
+
+Buildings should not all look identical.
+
+Use procedural variation in:
+
+- Height.
+- Width.
+- Floor count.
+- Roof structure.
+- Window placement.
+- Door placement.
+- Architectural details.
+
+Maintain the blocky visual identity.
+
+## Enterable buildings
+
+Some buildings must be enterable.
+
+Create a system that identifies suitable buildings and generates simplified interiors.
+
+Interiors should include:
+
+- Floors.
+- Walls.
+- Doors.
+- Rooms.
+- Furniture.
+- Shelves.
+- Desks.
+- Containers.
+- Loot locations.
+- Zombie spawn points.
+
+Not every building needs an interior.
+
+Use configurable probabilities based on building category.
+
+Players should be able to enter, explore, fight zombies and collect loot.
+
+Loot should be randomised and depend on the building type.
+
+Examples:
+
+- Residential buildings: food, ammunition, medical supplies.
+- Shops: equipment and miscellaneous loot.
+- Warehouses: larger loot containers and weapons.
+- Offices: smaller supplies and utility items.
+
+Use sensible interior generation that respects the original building footprint.
+
+## Dynamic world streaming
+
+The map must not be generated entirely at once.
+
+Implement a chunk-based world generation system.
+
+The world should generate new chunks around the player as they explore.
+
+Each chunk should:
+
+- Contain geographical data.
+- Generate buildings and roads.
+- Generate decorations.
+- Generate collision geometry.
+- Populate possible zombie spawn locations.
+- Register its generated objects.
+
+As the player moves away from generated areas, new chunks should load.
+
+Distant chunks should unload or become inactive to maintain performance.
+
+Use a configurable chunk size and generation radius.
+
+Prevent duplicate generation.
+
+Preserve previously explored locations when possible.
+
+The system should support saving generated world state.
+
+### Important fallback behaviour
+
+If geographical data is unavailable, the player should still be able to play.
+
+Implement a procedural fallback map generator that can create convincing streets, blocks, buildings and environments.
+
+The map generation system must be independent from the gameplay systems.
+
+The game should not crash if an external geographical API fails.
+
+---
+
+# 5. PLAYER CONTROLS AND MOVEMENT
+
+Movement must feel smooth, responsive and satisfying.
+
+The player should have:
+
+- Walking.
+- Running.
+- Directional movement.
+- Smooth acceleration.
+- Smooth deceleration.
+- Collision handling.
+- Dash or dodge roll.
+- Weapon aiming.
+- Shooting.
+- Reloading.
+- Weapon switching.
+- Melee attacks.
+
+### Movement
+
+Use responsive directional movement.
+
+The character should rotate naturally towards the aiming direction.
+
+Avoid unnatural sliding or excessive inertia.
+
+Movement should remain smooth around buildings and obstacles.
+
+### Dash / dodge roll
+
+Implement a dedicated dash or roll ability.
+
+Requirements:
+
+- Configurable distance.
+- Configurable duration.
+- Cooldown.
+- Smooth animation.
+- Temporary damage resistance if appropriate.
+- Proper collision handling.
+- Upgrade interactions.
+
+The ability must feel responsive rather than delayed.
+
+### Controls
+
+Desktop:
+- WASD: movement.
+- Mouse: aiming.
+- Left mouse button: shooting.
+- Right mouse button: aiming or secondary action, where applicable.
+- Space: dash.
+- R: reload.
+- Q/E: weapon switching or configurable alternatives.
+- Escape: pause.
+
+Also implement controller support where possible.
+
+Use an input abstraction so controls can be remapped.
+
+---
+
+# 6. CAMERA SYSTEM
+
+The camera must preserve the classic Boxhead visual perspective while allowing more freedom.
+
+Use a 3D perspective camera with an elevated top-down/isometric-style angle.
+
+### Camera functionality
+
+- Rotate horizontally around the player.
+- Zoom in.
+- Zoom out.
+- Adjust camera angle.
+- Smooth camera follow.
+- Configurable camera sensitivity.
+- Configurable camera distance.
+- Configurable rotation speed.
+
+### Camera and environmental adaptation
+
+The camera must intelligently handle buildings.
+
+It should:
+
+- Avoid clipping through solid geometry.
+- Avoid becoming obstructed by tall buildings.
+- Maintain visibility of the player.
+- Adjust its distance or position when necessary.
+- Support entering buildings.
+- Avoid sudden unwanted camera jumps.
+
+Implement building transparency or fading when structures obstruct the player.
+
+For example, when the player enters a building, the roof or obstructing walls should fade or disappear temporarily.
+
+Provide settings for camera behaviour.
+
+The camera should always prioritise gameplay readability.
+
+---
+
+# 7. WEAPON SYSTEM
+
+Create an expandable weapon framework.
+
+Weapons must have configurable statistics rather than individual hardcoded behaviour.
+
+Each weapon should support:
+
+- Damage.
+- Fire rate.
+- Reload speed.
+- Magazine capacity.
+- Reserve ammunition.
+- Projectile speed.
+- Accuracy.
+- Spread.
+- Range.
+- Critical hit chance.
+- Knockback.
+- Reload animation.
+- Muzzle flash.
+- Recoil.
+- Sound effects.
+- Impact effects.
+
+### Weapon categories
+
+Include a wide variety of weapons.
+
+**Pistols**
+- Basic pistol.
+- Heavy revolver.
+- Automatic pistol.
+- Burst pistol.
+
+**Submachine guns**
+- Compact SMG.
+- Tactical SMG.
+- High-capacity SMG.
+
+**Assault rifles**
+- Standard assault rifle.
+- Burst rifle.
+- Heavy assault rifle.
+- High-fire-rate rifle.
+
+**Shotguns**
+- Pump shotgun.
+- Double-barrel shotgun.
+- Automatic shotgun.
+- Heavy shotgun.
+
+**Sniper weapons**
+- Hunting rifle.
+- Precision rifle.
+- Heavy sniper rifle.
+
+**Heavy weapons**
+- Minigun.
+- Rocket launcher.
+- Grenade launcher.
+- Flamethrower.
+
+**Special weapons**
+- Railgun.
+- Experimental energy weapon.
+- Electric weapon.
+- Explosive projectile weapon.
+
+Include melee weapons as well.
+
+Every weapon should feel different.
+
+Do not simply change the damage number and reuse identical firing behaviour.
+
+### Weapon feedback
+
+Implement:
+
+- Muzzle flashes.
+- Projectile trails.
+- Bullet impacts.
+- Shell ejection.
+- Recoil.
+- Hit reactions.
+- Weapon-specific firing sounds.
+- Explosion effects where applicable.
+
+### Zombie knockback
+
+Small zombies should react physically to gunfire.
+
+Their reaction should depend on:
+
+- Projectile damage.
+- Projectile mass.
+- Impact direction.
+- Enemy mass.
+- Weapon knockback strength.
+
+Small enemies should be pushed back by powerful weapons.
+
+Large enemies and bosses should resist or completely ignore ordinary knockback.
+
+Avoid exaggerated physics that make enemies fly unrealistically.
+
+---
+
+# 8. BUILDABLE DEFENCE SYSTEM
+
+The player must be able to construct objects within the environment to help defend against zombies.
+
+Create a placement system with:
+
+- Placement preview.
+- Grid snapping where appropriate.
+- Rotation.
+- Collision validation.
+- Placement confirmation.
+- Placement restrictions.
+- Object health.
+- Destruction behaviour.
+- Repair functionality where applicable.
+
+### Buildable categories
+
+**Defensive structures**
+- Barricades.
+- Wooden walls.
+- Metal barriers.
+- Reinforced walls.
+- Sandbag barriers.
+
+**Traps**
+- Spike traps.
+- Land mines.
+- Electric traps.
+- Explosive traps.
+- Slowdown traps.
+
+**Automated defence**
+- Basic turret.
+- Machine-gun turret.
+- Heavy turret.
+- Electric turret.
+
+**Utility**
+- Ammunition crate.
+- Medical station.
+- Portable armour station.
+- Light source.
+
+Buildables must interact with zombie AI.
+
+Zombies should recognise obstacles, attempt to navigate around them or attack destructible barriers when appropriate.
+
+Structures must have appropriate durability and damage behaviour.
+
+Buildable definitions should be data-driven.
+
+---
+
+# 9. ZOMBIE SYSTEM
+
+Create a diverse enemy ecosystem.
+
+Zombies must not all behave identically.
+
+Each zombie type should have different physical characteristics, movement, attacks, health and AI behaviour.
+
+### Basic zombies
+
+- Standard zombie.
+- Fast zombie.
+- Slow heavy zombie.
+- Armoured zombie.
+- Small zombie.
+- Large zombie.
+
+### Special zombies
+
+- Exploding zombie.
+- Toxic zombie.
+- Screamer zombie.
+- Ranged zombie.
+- Charging zombie.
+- Regenerating zombie.
+- Stealth zombie.
+- Mutated zombie.
+
+### Elite enemies
+
+Introduce enhanced versions of existing enemies with unique abilities and increased difficulty.
+
+### Zombie AI
+
+Implement:
+
+- Player detection.
+- Vision range.
+- Hearing range.
+- Aggro behaviour.
+- Navigation.
+- Obstacle avoidance.
+- Attack range.
+- Attack cooldown.
+- Attack animations.
+- Damage reactions.
+- Death states.
+
+Zombies should pursue the player intelligently.
+
+They should not constantly walk directly into walls.
+
+Use navigation and local obstacle avoidance suitable for a large number of enemies.
+
+Use performance-friendly AI updates for distant enemies.
+
+### Zombie physical differences
+
+Create noticeable differences in:
+
+- Height.
+- Width.
+- Body mass.
+- Head size.
+- Limb proportions.
+- Movement speed.
+- Attack style.
+- Animations.
+
+Small zombies should feel agile and vulnerable.
+
+Large zombies should feel heavy and threatening.
+
+---
+
+# 10. ZOMBIE DAMAGE, DISMEMBERMENT AND DEATH
+
+This is an important visual feature.
+
+Implement a modular damage system that supports different body regions.
+
+Possible hit regions:
+
+- Head.
+- Torso.
+- Left arm.
+- Right arm.
+- Left leg.
+- Right leg.
+
+### Headshots
+
+Headshots should have a chance to produce a visually dramatic head explosion.
+
+Headshots should deal increased damage.
+
+Use appropriate blood particles and physical effects.
+
+### Limb destruction
+
+When a zombie receives sufficient damage to a limb, there should be a chance for that limb to be destroyed or detached.
+
+The chance should depend on:
+
+- Weapon type.
+- Damage.
+- Hit location.
+- Enemy type.
+
+### Crawling zombies
+
+Small zombies that lose both legs should be capable of continuing to crawl towards the player.
+
+Crawling zombies should:
+
+- Have a different movement animation.
+- Move slower.
+- Have a different attack behaviour.
+- Remain dangerous despite their reduced mobility.
+
+### Death variations
+
+Introduce multiple death animations:
+
+- Falling backwards.
+- Falling forwards.
+- Collapsing.
+- Exploding.
+- Losing balance.
+- Dismemberment.
+- Crawling before death.
+
+Use physics-based reactions where appropriate.
+
+Avoid excessive physics simulation on every enemy simultaneously.
+
+Use pooled effects and simplified physics for distant objects.
+
+---
+
+# 11. BOSS SYSTEM
+
+Bosses must be designed as unique encounters.
+
+Each boss should have:
+
+- Unique model.
+- Unique animations.
+- Health bar.
+- Attack patterns.
+- Special abilities.
+- Damage phases.
+- Telegraphing.
+- Death sequence.
+- Rewards.
+
+Examples of boss concepts:
+
+**The Brute**
+A massive heavily armoured zombie with devastating melee attacks.
+
+**The Abomination**
+A mutated creature capable of area attacks and summoning smaller zombies.
+
+**The Stalker**
+A fast boss that moves around the player and performs sudden attacks.
+
+**The Behemoth**
+An enormous enemy that can destroy barricades and environmental structures.
+
+Bosses should adapt their behaviour according to the player's position and actions.
+
+Create a reusable boss framework so additional bosses can be added without modifying the entire combat system.
+
+---
+
+# 12. SKILL TREE SYSTEM
+
+Implement a substantial skill tree.
+
+The skill tree should be accessible from the shop and appropriate menus.
+
+Skills should modify player characteristics and gameplay systems.
+
+### Skill categories
+
+**Offence**
+- Increased weapon damage.
+- Critical hit chance.
+- Critical damage.
+- Reload speed.
+- Fire rate.
+- Projectile penetration.
+- Explosive damage.
+
+**Defence**
+- Maximum health.
+- Armour capacity.
+- Damage resistance.
+- Health regeneration.
+- Improved healing.
+
+**Mobility**
+- Movement speed.
+- Dash distance.
+- Dash cooldown.
+- Dodge resistance.
+- Improved acceleration.
+
+**Engineering**
+- Buildable durability.
+- Turret damage.
+- Trap damage.
+- Construction speed.
+- Additional placement capacity.
+
+**Scavenging**
+- Increased loot chance.
+- Additional ammunition.
+- Increased currency rewards.
+- Better supply drops.
+- Improved shop selection.
+
+**Special abilities**
+- Temporary damage boost.
+- Emergency shield.
+- Explosive dash.
+- Combat regeneration.
+- Special weapon modifiers.
+
+### Skill tree mechanics
+
+Skills should have:
+
+- Multiple levels.
+- Unlock requirements.
+- Branching paths.
+- Prerequisites.
+- Upgrade costs.
+- Visual connections.
+- Clear descriptions.
+- Immediate feedback.
+
+Create meaningful synergies between skills.
+
+### Skill reset rules
+
+The skill tree must reset at the beginning of each new game session or run.
+
+Do not permanently retain purchased skill points or run-specific skill upgrades.
+
+Permanent progression should unlock content and equipment, not preserve temporary run builds.
+
+---
+
+# 13. SHOP AND ECONOMY
+
+Create a functional shop system.
+
+### Normal mode
+
+A shop should become available between waves.
+
+The player can:
+
+- Purchase weapons.
+- Unlock new weapons.
+- Purchase ammunition.
+- Purchase health.
+- Purchase armour.
+- Purchase buildables.
+- Purchase equipment.
+- Upgrade weapons where applicable.
+- Purchase skill tree upgrades.
+
+Use currency earned through gameplay.
+
+### Free roam
+
+Shops should spawn at random locations.
+
+The player must physically reach or interact with them.
+
+### Economy balance
+
+Use configurable prices and progression requirements.
+
+Avoid making powerful weapons available immediately.
+
+Balance should encourage different playstyles.
+
+### Permanent unlock progression
+
+Items should become unlockable through player progression.
+
+Examples:
+
+- Reaching a certain player level.
+- Completing specific waves.
+- Defeating bosses.
+- Completing challenges.
+- Accumulating achievements.
+
+Once unlocked, equipment becomes available in appropriate menus and loadout selection.
+
+Unlocking an item does not necessarily mean it is free to purchase during gameplay.
+
+---
+
+# 14. PERMANENT PROGRESSION AND UNLOCKABLE CONTENT
+
+Create a player progression system that persists between sessions.
+
+Include:
+
+- Player level.
+- Experience.
+- Achievements.
+- Statistics.
+- Weapon unlocks.
+- Buildable unlocks.
+- Outfits.
+- Decorations.
+- Companions.
+
+### Outfits
+
+Allow players to unlock and equip different character appearances.
+
+### Companions
+
+Companions should follow the player and provide cosmetic or gameplay-related functionality.
+
+Examples:
+
+- Small robotic companion.
+- Dog companion.
+- Drone.
+- Miniature zombie companion.
+- Mechanical pet.
+
+Companions should have their own simple movement and follow behaviour.
+
+If gameplay bonuses are included, they must be configurable and balanced.
+
+### Decorations
+
+Allow players to unlock decorations for a main-menu environment or player hub.
+
+Examples:
+
+- Trophies.
+- Posters.
+- Weapon displays.
+- Furniture.
+- Collectibles.
+- Environmental decorations.
+
+These should be cosmetic and persistent.
+
+---
+
+# 15. LOOT SYSTEM
+
+Implement a randomised loot system.
+
+Loot can spawn in:
+
+- Buildings.
+- Containers.
+- Supply crates.
+- Enemy drops.
+- Special events.
+- Hidden locations.
+
+Loot categories:
+
+- Ammunition.
+- Health.
+- Armour.
+- Currency.
+- Weapons.
+- Equipment.
+- Buildables.
+- Special items.
+
+Use rarity levels and configurable drop rates.
+
+Loot should be appropriate to the location and encounter difficulty.
+
+Add visual indicators so players can recognise loot.
+
+---
+
+# 16. GRAPHICAL STYLE AND VISUAL DIRECTION
+
+The visual identity should be inspired by classic Boxhead.
+
+However, do not reproduce the original simplified appearance exactly.
+
+Create a more sophisticated and detailed block-based 3D style.
+
+### Character appearance
+
+- Blocky proportions.
+- Recognisable silhouettes.
+- Distinct body shapes.
+- Detailed geometric models.
+- Separate limbs.
+- Animated joints.
+- Distinct zombie appearances.
+
+Avoid completely flat cubes for characters.
+
+Use carefully modelled low-poly/block-based geometry.
+
+### Environmental appearance
+
+Use:
+
+- Block-based architecture.
+- Geometric buildings.
+- Detailed roads.
+- Sidewalks.
+- Streetlights.
+- Fences.
+- Parked cars.
+- Trees.
+- Benches.
+- Signs.
+- Street decorations.
+- Environmental debris.
+
+Buildings should have enough geometry and architectural detail to create convincing environments.
+
+### No textures initially
+
+For the first development stage, do not depend on texture assets.
+
+Use:
+
+- Solid colours.
+- Material variations.
+- Geometric details.
+- Lighting.
+- Shadows.
+- Procedural materials.
+
+Do not spend development time creating detailed textures at this stage.
+
+### Effects
+
+Effects should be substantially more detailed than the simplified character models.
+
+Prioritise:
+
+- Realistic muzzle flashes.
+- Projectile trails.
+- Blood particles.
+- Explosions.
+- Smoke.
+- Fire.
+- Sparks.
+- Impact effects.
+- Environmental destruction.
+- Debris.
+- Lighting flashes.
+- Screen feedback.
+
+Effects should behave correctly and have appropriate scale, direction, duration and physics.
+
+The contrast between simple geometric characters and detailed effects is intentional.
+
+---
+
+# 17. AUDIO SYSTEM
+
+Create a centralised audio manager.
+
+Support:
+
+- Weapon firing sounds.
+- Reload sounds.
+- Bullet impacts.
+- Zombie sounds.
+- Zombie attacks.
+- Zombie deaths.
+- Explosions.
+- Boss sounds.
+- Footsteps.
+- UI sounds.
+- Environmental ambience.
+- Background music.
+
+Use positional 3D audio where appropriate.
+
+Add individual volume controls for:
+
+- Master volume.
+- Music.
+- Sound effects.
+- Environment.
+
+All audio assets should be replaceable later.
+
+Use placeholder audio only where necessary.
+
+---
+
+# 18. USER INTERFACE AND MENUS
+
+## Main menu
+
+Create a polished main menu with:
+
+- Play.
+- Game modes.
+- Map selection.
+- Loadout.
+- Skill tree.
+- Unlockables.
+- Companions.
+- Decorations.
+- Statistics.
+- Settings.
+
+The main menu should have a visual environment rather than being only a flat screen.
+
+## In-game HUD
+
+Display:
+
+- Health.
+- Armour.
+- Current weapon.
+- Ammunition.
+- Reserve ammunition.
+- Wave or round.
+- Enemy count.
+- Currency.
+- Experience.
+- Dash cooldown.
+- Active effects.
+
+Make the HUD readable without covering too much gameplay.
+
+## Shop interface
+
+Display:
+
+- Item icon or model.
+- Name.
+- Description.
+- Price.
+- Unlock requirement.
+- Current ownership.
+- Purchase availability.
+
+## Pause menu
+
+Include:
+
+- Resume.
+- Settings.
+- Controls.
+- Restart.
+- Return to main menu.
+
+Pause must actually stop gameplay systems.
+
+## Settings menu
+
+Organise settings into categories.
+
+### Graphics
+- Resolution.
+- Quality presets.
+- Shadows.
+- Lighting quality.
+- Ambient occlusion, if supported.
+- Particle quality.
+- Anti-aliasing.
+- View distance.
+- Frame rate limit.
+
+### Gameplay
+- Aim sensitivity.
+- Auto reload.
+- Damage numbers.
+- Screen shake.
+- Blood and gore effects.
+- Gameplay assistance options.
+
+### Camera
+- Zoom sensitivity.
+- Rotation sensitivity.
+- Camera distance.
+- Camera angle.
+- Camera smoothing.
+- Building transparency behaviour.
+
+### Audio
+- Master volume.
+- Music volume.
+- Effects volume.
+- Ambient volume.
+
+### Controls
+- Key bindings.
+- Mouse sensitivity.
+- Controller settings.
+
+Settings must persist between sessions.
+
+---
+
+# 19. PERFORMANCE AND OPTIMISATION
+
+The game must be designed to support large zombie encounters and expanding environments.
+
+Important requirements:
+
+- Object pooling.
+- Instanced rendering where suitable.
+- Efficient geometry.
+- Efficient collision handling.
+- Spatial partitioning.
+- Chunk-based world streaming.
+- Distance-based AI updates.
+- Level of detail where appropriate.
+- Particle limits.
+- Efficient projectile handling.
+- Memory management.
+
+Avoid creating and destroying hundreds of objects every frame.
+
+Use fixed or controlled physics updates.
+
+Avoid running expensive AI calculations for every enemy on every frame.
+
+Implement configurable maximum active enemy counts.
+
+Allow graphics settings to reduce performance requirements.
+
+Target smooth performance on modern desktop browsers.
+
+Keep the architecture suitable for future optimisation for mobile devices and Meta Quest WebXR, without sacrificing the initial desktop experience.
+
+---
+
+# 20. SAVE SYSTEM
+
+Create a persistent save system.
+
+Save:
+
+- Player level.
+- Experience.
+- Permanent unlocks.
+- Purchased cosmetics.
+- Weapon unlocks.
+- Buildable unlocks.
+- Achievements.
+- Statistics.
+- Settings.
+- Selected loadout.
+
+Temporary run-specific data should be saved separately if session recovery is supported.
+
+Do not accidentally save temporary skill tree upgrades as permanent progression.
+
+Implement save versioning so future updates can modify the save structure without destroying existing player progress.
+
+---
+
+# 21. DEVELOPMENT PRIORITIES
+
+This is extremely important.
+
+Do not attempt to build every system at the same time.
+
+Develop the game in stages.
+
+The first version must prioritise a fully functioning gameplay loop.
+
+## PHASE 1 — PLAYABLE FOUNDATION
+
+Implement:
+
+1. Three-dimensional environment.
+2. Player movement.
+3. Player aiming.
+4. Shooting.
+5. At least three functional weapons.
+6. Basic zombie AI.
+7. At least three zombie types.
+8. Health and damage.
+9. Zombie death.
+10. Wave spawning.
+11. Wave completion.
+12. Basic HUD.
+13. Basic shop.
+14. Functional currency system.
+15. Basic camera controls.
+16. Basic collision and physics.
+
+Create one procedural test map.
+
+The player must be able to start a game, fight zombies, complete waves, purchase equipment and continue playing.
+
+This is the minimum acceptable first playable version.
+
+## PHASE 2 — COMBAT AND ENEMY EXPANSION
+
+Implement:
+
+- Additional weapons.
+- Additional zombies.
+- Zombie knockback.
+- Limb damage.
+- Headshots.
+- Crawling zombies.
+- Explosions.
+- Boss encounters.
+- Dash mechanics.
+- Improved animations.
+- Advanced effects.
+
+## PHASE 3 — GAMEPLAY MODES
+
+Implement:
+
+- Normal mode progression.
+- Roguelike mode.
+- Random upgrades.
+- Free roam.
+- Random events.
+- Random loot.
+- Random shops.
+- Boss spawning.
+
+## PHASE 4 — PROGRESSION AND CONTENT
+
+Implement:
+
+- Permanent player progression.
+- Skill tree.
+- Unlock system.
+- Weapon collection.
+- Buildable collection.
+- Outfits.
+- Companions.
+- Decorations.
+- Achievements.
+- Statistics.
+
+## PHASE 5 — REAL-WORLD MAP GENERATION
+
+Implement:
+
+- Location search.
+- Geographic data acquisition.
+- Coordinate conversion.
+- Road reconstruction.
+- Building reconstruction.
+- Procedural building variation.
+- Enterable buildings.
+- Interior generation.
+- Loot generation.
+- Chunk streaming.
+- Dynamic world expansion.
+- Procedural fallback maps.
+
+## PHASE 6 — POLISH AND OPTIMISATION
+
+Implement:
+
+- Improved animations.
+- Advanced effects.
+- Improved lighting.
+- Audio.
+- Advanced AI.
+- Performance optimisation.
+- Save system improvements.
+- Controller support.
+- Responsive interface.
+- Additional graphics settings.
+
+---
+
+# 22. DEVELOPMENT RULES
+
+Follow these rules throughout development.
+
+### Do not generate fake functionality
+
+If a button exists, it must work.
+
+If a weapon appears in a shop, it must be purchasable when its conditions are met.
+
+If a zombie loses its legs, its movement must change.
+
+If a wave is completed, the next wave must actually be triggerable.
+
+If the player selects a map, the environment must actually be generated from the selected data or a documented fallback.
+
+### Maintain existing functionality
+
+When modifying existing code:
+
+- Inspect the existing implementation first.
+- Understand its dependencies.
+- Avoid unnecessary rewrites.
+- Preserve working systems.
+- Check for regressions.
+- Update related modules when necessary.
+
+Do not replace an entire working system just because a smaller modification is needed.
+
+### Error handling
+
+Implement meaningful error handling.
+
+External map data failures must not crash the game.
+
+Missing assets should produce understandable warnings.
+
+Invalid game states should be handled safely.
+
+### Code quality
+
+Use clear naming conventions.
+
+Avoid unnecessary duplicated code.
+
+Avoid enormous source files.
+
+Use reusable classes and components.
+
+Keep gameplay data configurable.
+
+Avoid unexplained magic numbers.
+
+Comment complex systems where necessary.
+
+### Testing
+
+Test important gameplay interactions.
+
+Verify:
+
+- Player movement.
+- Shooting.
+- Reloading.
+- Enemy damage.
+- Enemy death.
+- Wave transitions.
+- Shop purchases.
+- Skill upgrades.
+- Building placement.
+- Map generation.
+- Save and load.
+
+Do not assume something works just because it compiles.
+
+---
+
+# 23. FIRST IMPLEMENTATION INSTRUCTIONS
+
+Begin by establishing the project architecture and implementing PHASE 1.
+
+Do not attempt to implement all six phases in the initial response.
+
+The first objective is a playable game, not a collection of unfinished menus and disconnected systems.
+
+Create:
+
+1. The actual project structure.
+2. The main game entry point.
+3. The 3D rendering environment.
+4. A playable character.
+5. Functional movement and aiming.
+6. Functional shooting.
+7. Three initial weapons.
+8. Three initial zombie types.
+9. Working enemy AI.
+10. A functioning wave system.
+11. A basic shop.
+12. A working HUD.
+13. A basic camera system.
+14. A simple block-based urban environment.
+
+The initial environment can be procedurally generated and does not need real-world geographical data yet.
+
+However, its architecture must already support the future geographical generation system.
+
+### First playable experience
+
+When launching the application, the player should encounter a functional main menu.
+
+Selecting Play should allow the player to enter a game.
+
+The player should spawn in an urban block-based environment.
+
+Zombies should begin spawning.
+
+The player should be able to move, aim, shoot, reload and survive.
+
+When all zombies are eliminated, the wave should complete.
+
+The shop should become available.
+
+The player should be able to purchase equipment and start the next wave.
+
+This entire sequence must work.
+
+### Before finishing
+
+Provide:
+
+- A summary of implemented systems.
+- A list of working features.
+- A list of incomplete features.
+- Any known bugs.
+- The project structure.
+- Instructions for running the project.
+- Any external dependencies or API requirements.
+- The next recommended development phase.
+
+Do not claim a feature is implemented unless it is actually functional.
+
+If the environment or development platform prevents a feature from being implemented, explain the limitation and provide the most practical architectural alternative.
+
+**The ultimate objective is to build a complete, expandable zombie survival game with the gameplay identity of Boxhead, the freedom of an open-world survival game and the ability to explore procedurally reconstructed real-world locations.**

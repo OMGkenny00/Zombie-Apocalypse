@@ -1,0 +1,325 @@
+TASK: IMPLEMENT FULL CONTROLLER SUPPORT — BOXHEAD: APOCALYPSE
+
+You are working on an existing 3D browser-based zombie survival game.
+
+Your task is to implement complete controller support throughout the existing game, with particular attention to the Xbox Series S/X controller.
+
+This is an extension to the existing project. Do not rebuild the game, replace its architecture, or unnecessarily modify existing gameplay systems.
+
+First inspect the current project, understand its existing input handling, camera, player controls and UI architecture, and then integrate controller support properly.
+
+1. CONTROLLER COMPATIBILITY
+
+Support:
+
+- Xbox Series S/X Wireless Controller.
+- Xbox controllers connected through USB.
+- Xbox controllers connected through Bluetooth.
+- Other standard Gamepad API-compatible controllers where possible.
+
+Use the browser Gamepad API or an appropriate input library.
+
+Detect controller connections, disconnections and reconnections automatically.
+
+The game must not require refreshing the browser when a controller is connected after launching the game.
+
+2. DEFAULT XBOX CONTROLLER LAYOUT
+
+Implement the following default configuration:
+
+Left stick
+
+- Move player in all directions.
+- Support analogue movement intensity.
+
+Right stick
+
+- Aim weapons.
+- Rotate camera horizontally.
+- Provide smooth and configurable camera movement.
+
+RT
+
+- Fire weapon.
+
+LT
+
+- Aim or activate secondary weapon functionality.
+
+A
+
+- Interact.
+- Confirm menu selections.
+- Context-sensitive actions.
+
+B
+
+- Cancel.
+- Return to previous menu.
+- Close interfaces.
+
+X
+
+- Reload weapon.
+- Interact with objects when appropriate.
+
+Y
+
+- Switch weapon.
+
+LB
+
+- Cycle to previous weapon or equipment.
+
+RB
+
+- Cycle to next weapon or equipment.
+
+L3
+
+- Sprint, if applicable.
+
+R3
+
+- Melee attack or camera recenter, depending on the final control configuration.
+
+View button
+
+- Open map or objectives.
+
+Menu button
+
+- Pause the game.
+
+Important: Avoid conflicting button assignments. Context-sensitive actions must behave predictably. All buttons must be remappable.
+
+3. MOVEMENT AND AIMING
+
+Controller movement must feel natural and responsive.
+
+Implement:
+
+- Analogue movement.
+- Adjustable stick dead zones.
+- Smooth movement transitions.
+- Independent movement and aiming.
+- Smooth character rotation towards the aiming direction.
+- Simultaneous movement and shooting.
+- Configurable aiming sensitivity.
+- Configurable camera sensitivity.
+- Optional controller aim assistance.
+
+Aim assistance should help players track moving enemies without automatically taking control away from them.
+
+The player must be able to aim accurately at individual zombies, including small and fast enemies.
+
+Avoid excessive aim acceleration, camera drift or input lag.
+
+4. CAMERA INTEGRATION
+
+The controller must provide complete access to the existing camera system.
+
+The right stick should allow:
+
+- Horizontal camera rotation.
+- Smooth camera movement.
+- Configurable sensitivity.
+- Camera recentering.
+- Proper camera behaviour when entering buildings.
+- Independent aiming and movement.
+
+The camera must preserve the elevated Boxhead-style perspective.
+
+Do not compromise existing camera collision, building transparency or camera adaptation systems.
+
+5. COMPLETE MENU NAVIGATION
+
+Controller support must extend beyond gameplay.
+
+Every interface must be fully usable without a mouse or keyboard.
+
+This includes:
+
+- Main menu.
+- Game mode selection.
+- Map selection.
+- Loadout selection.
+- Weapon selection.
+- Shop.
+- Skill tree.
+- Inventory.
+- Unlockables.
+- Companions.
+- Decorations.
+- Statistics.
+- Pause menu.
+- Settings menu.
+
+Implement:
+
+- Directional menu navigation.
+- Clear visual focus indicators.
+- Confirm and back functionality.
+- Scrolling through long lists.
+- Navigation between tabs.
+- Selection of shop items.
+- Skill tree navigation and purchases.
+- Map selection.
+- Loadout configuration.
+
+When a menu opens, controller focus should automatically move to an appropriate element.
+
+When the menu closes, restore focus and return control to gameplay correctly.
+
+Prevent gameplay inputs from accidentally triggering while navigating menus.
+
+6. DYNAMIC INPUT DEVICE DETECTION
+
+Implement automatic switching between:
+
+- Keyboard and mouse.
+- Controller.
+
+When the player uses a controller, display Xbox button prompts throughout the interface.
+
+When the player uses a keyboard or mouse, display the corresponding keyboard and mouse prompts.
+
+This should update automatically without restarting the game.
+
+If a controller disconnects during gameplay:
+
+- Detect the disconnection.
+- Prevent stuck movement or firing inputs.
+- Allow keyboard and mouse input to take over.
+- Restore controller functionality when reconnected.
+
+7. CONTROLLER VIBRATION
+
+Implement optional vibration using the available browser Gamepad API capabilities.
+
+Support vibration feedback for:
+
+- Weapon firing.
+- Heavy weapon recoil.
+- Explosions.
+- Receiving damage.
+- Melee attacks.
+- Boss attacks.
+- Dash and dodge actions.
+
+Different events should have different vibration strengths and durations.
+
+For example, a pistol should produce subtle feedback, while a rocket launcher or nearby explosion should produce stronger feedback.
+
+Include vibration intensity settings.
+
+If vibration is unsupported, the game must continue functioning normally.
+
+8. CONTROLLER SETTINGS
+
+Add a dedicated controller configuration section to the existing settings menu.
+
+Include:
+
+- Button remapping.
+- Left-stick dead zone.
+- Right-stick dead zone.
+- Movement sensitivity.
+- Camera sensitivity.
+- Aim sensitivity.
+- Aim assistance strength.
+- Vibration enable/disable.
+- Vibration intensity.
+- Controller layout reference.
+
+Settings must persist between sessions.
+
+9. INPUT ARCHITECTURE
+
+This is particularly important.
+
+Do not implement controller input independently inside every gameplay system.
+
+Create or extend a centralised input manager.
+
+The input manager should translate keyboard, mouse and controller inputs into common gameplay actions.
+
+For example:
+
+- MOVE
+- AIM
+- FIRE
+- RELOAD
+- DASH
+- INTERACT
+- MELEE
+- SWITCH_WEAPON
+- PAUSE
+- CONFIRM
+- CANCEL
+
+The player controller, combat system, camera and UI should consume these common actions instead of directly depending on physical device inputs.
+
+This will make future additions and controller compatibility much easier.
+
+Preserve existing keyboard and mouse functionality.
+
+Do not break existing input behaviour while integrating the new system.
+
+10. TESTING AND VALIDATION
+
+Test the controller implementation in the actual running browser game.
+
+Verify:
+
+1. Controller connection detection.
+2. Controller disconnection handling.
+3. Player movement.
+4. Analogue movement intensity.
+5. Aiming.
+6. Camera rotation.
+7. Shooting.
+8. Reloading.
+9. Weapon switching.
+10. Dash and dodge.
+11. Interactions.
+12. Shop navigation.
+13. Skill tree navigation.
+14. Map selection.
+15. Pause menu.
+16. Settings navigation.
+17. Button remapping.
+18. Vibration where supported.
+19. Switching between controller and keyboard/mouse.
+20. Persistent controller settings.
+
+Do not assume the controller works simply because the Gamepad API returns a connected device.
+
+Test actual button and axis values.
+
+Account for differences between standard and non-standard controller mappings.
+
+11. IMPLEMENTATION RULES
+
+- Inspect the existing project before making changes.
+- Reuse existing systems wherever possible.
+- Do not rewrite unrelated gameplay systems.
+- Do not remove existing keyboard and mouse support.
+- Do not create fake controller functionality.
+- Do not leave menu navigation incomplete.
+- Avoid duplicated input handling.
+- Handle unsupported browser features gracefully.
+- Keep the implementation modular and maintainable.
+
+If changes to existing files are necessary, make the smallest appropriate modifications.
+
+After implementation, provide a report explaining:
+
+- Which files were modified.
+- Which new systems were created.
+- Which controller features are functional.
+- Which features still need work.
+- Any browser or hardware limitations.
+- How to test the Xbox Series S controller.
+
+FINAL OBJECTIVE: The entire game must be comfortably playable using an Xbox Series S/X controller, from launching the game and navigating menus to surviving zombie waves, purchasing equipment, managing skills and exploring the world. Controller support must feel native to the game, not like an afterthought.

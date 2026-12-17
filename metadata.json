@@ -1,0 +1,8 @@
+{
+  "name": "Boxhead: Apocalypse",
+  "description": "A 3D top-down blocky zombie survival shooter featuring procedural urban blocks, tactical wave combat, distinct zombie classes, and an expandable weapon arsenal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
