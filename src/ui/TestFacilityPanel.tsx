@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Download, DoorOpen, FlaskConical, Plus } from 'lucide-react';
 import { EventBus } from '../core/EventBus';
-import { TestEnemyCategory, TestFacilityHUDState } from '../core/GameState';
+import type { TestEnemyCategory, TestFacilityHUDState } from '../core/GameState';
 import { InputDeviceMode } from '../input/InputTypes';
 import { useMenuNavigation } from './useMenuNavigation';
 
