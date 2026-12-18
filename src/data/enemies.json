@@ -23,7 +23,8 @@
     "explodesOnDeath": false,
     "explosionRadius": 0,
     "explosionDamage": 0,
-    "unlockWave": 1
+    "unlockWave": 1,
+    "behaviorSummary": "Baseline horde enemy. Wanders, detects and approaches the player, then uses readable melee attacks. Standard hordes can coordinate to pile up and climb obstacles."
   },
   {
     "id": "exploder",
@@ -49,7 +50,8 @@
     "explodesOnDeath": true,
     "explosionRadius": 4.5,
     "explosionDamage": 55,
-    "unlockWave": 3
+    "unlockWave": 3,
+    "behaviorSummary": "Slow approach with unstable breathing, a clear detonation wind-up and area damage/knockback. Belly hits can accelerate the explosion; may leave a separate infected residue effect."
   },
   {
     "id": "spitter",
@@ -75,7 +77,8 @@
     "explodesOnDeath": false,
     "explosionRadius": 0,
     "explosionDamage": 0,
-    "unlockWave": 4
+    "unlockWave": 4,
+    "behaviorSummary": "Keeps distance, telegraphs an acid spit, launches a corrosive projectile and recovers. Missed shots can leave short-lived acid puddles; repositions if the player gets too close."
   },
   {
     "id": "screamer",
@@ -101,7 +104,8 @@
     "explodesOnDeath": false,
     "explosionRadius": 0,
     "explosionDamage": 0,
-    "unlockWave": 5
+    "unlockWave": 5,
+    "behaviorSummary": "Usually kneels, cries or moans. Disturbance makes it raise its head before a sustained scream alerts nearby infected; the danger is the horde it attracts."
   },
   {
     "id": "child_screamer",
@@ -127,7 +131,8 @@
     "explodesOnDeath": false,
     "explosionRadius": 0,
     "explosionDamage": 0,
-    "unlockWave": 6
+    "unlockWave": 6,
+    "behaviorSummary": "Small child-proportioned screamer. Sits or crouches with a toy, reacts to disturbance, rises to scream and attracts nearby infected."
   },
   {
     "id": "lurker",
@@ -153,7 +158,8 @@
     "explodesOnDeath": false,
     "explosionRadius": 0,
     "explosionDamage": 0,
-    "unlockWave": 7
+    "unlockWave": 7,
+    "behaviorSummary": "Camouflages among ragdolled corpses in a low pose. Proximity triggers emergence followed by a sudden close-range lunge or grab; returns low or retreats after a miss."
   },
   {
     "id": "leaper",
@@ -179,7 +185,8 @@
     "explodesOnDeath": false,
     "explosionRadius": 0,
     "explosionDamage": 0,
-    "unlockWave": 8
+    "unlockWave": 8,
+    "behaviorSummary": "Crouches and telegraphs a long/high jump, pounce, vault or drop ambush. Lands with an impact/grab opportunity, then has a short recovery window."
   },
   {
     "id": "disruptor",
@@ -205,7 +212,8 @@
     "explodesOnDeath": false,
     "explosionRadius": 0,
     "explosionDamage": 0,
-    "unlockWave": 9
+    "unlockWave": 9,
+    "behaviorSummary": "Uses intentional feints, lateral dashes and flanking repositioning. Brief purple visual/audio interference scales with proximity but should not blind the player."
   },
   {
     "id": "runner",
@@ -231,7 +239,8 @@
     "explodesOnDeath": false,
     "explosionRadius": 0,
     "explosionDamage": 0,
-    "unlockWave": 1
+    "unlockWave": 1,
+    "behaviorSummary": "Fast, fragile ground-pressure enemy. Sprints erratically, lunges, changes direction and can vault small obstacles; especially dangerous in groups."
   },
   {
     "id": "brute",
@@ -257,7 +266,8 @@
     "explodesOnDeath": false,
     "explosionRadius": 0,
     "explosionDamage": 0,
-    "unlockWave": 2
+    "unlockWave": 2,
+    "behaviorSummary": "Large, slow, durable melee threat with powerful hits and knockback. Optional modular armour can break away to expose the body."
   },
   {
     "id": "juggernaut",
@@ -283,7 +293,8 @@
     "explodesOnDeath": false,
     "explosionRadius": 0,
     "explosionDamage": 0,
-    "unlockWave": 5
+    "unlockWave": 5,
+    "behaviorSummary": "Faces the target, roars and winds up before a straight-line charge. Impact knocks players and zombies back, pushes objects and can break weak doors or barricades."
   },
   {
     "id": "crusher",
@@ -309,7 +320,8 @@
     "explodesOnDeath": false,
     "explosionRadius": 0,
     "explosionDamage": 0,
-    "unlockWave": 6
+    "unlockWave": 6,
+    "behaviorSummary": "Slow area-control heavy. Raises both arms, slams the ground and sends out a visible shockwave that damages and knocks back players, staggers zombies and moves nearby objects."
   },
   {
     "id": "shielded",
@@ -335,7 +347,8 @@
     "explodesOnDeath": false,
     "explosionRadius": 0,
     "explosionDamage": 0,
-    "unlockWave": 6
+    "unlockWave": 6,
+    "behaviorSummary": "Advances with a broad front shield, turns to keep it facing the player and shoves at close range. Shield has separate durability; sides and back remain vulnerable."
   },
   {
     "id": "mutant",
@@ -361,7 +374,8 @@
     "explodesOnDeath": false,
     "explosionRadius": 0,
     "explosionDamage": 0,
-    "unlockWave": 7
+    "unlockWave": 7,
+    "behaviorSummary": "Aggressive pursuer that regenerates while attacking. Sustained/concentrated damage can interrupt healing; movement, aggression and visible growths escalate over time."
   },
   {
     "id": "blind",
@@ -387,7 +401,8 @@
     "explodesOnDeath": false,
     "explosionRadius": 0,
     "explosionDamage": 0,
-    "unlockWave": 8
+    "unlockWave": 8,
+    "behaviorSummary": "Does not use sight. Listens for gunshots, footsteps, impacts and explosions; investigates the last known sound and can lose the trail. Thrown objects can distract it."
   },
   {
     "id": "climber",
@@ -413,7 +428,8 @@
     "explodesOnDeath": false,
     "explosionRadius": 0,
     "explosionDamage": 0,
-    "unlockWave": 9
+    "unlockWave": 9,
+    "behaviorSummary": "Regular-sized vertical ambusher that traverses walls and ceilings, watches and repositions, then drops or lunges for claw attacks. Uses authored surface attachment rather than uncontrolled stacking."
   },
   {
     "id": "fused",
@@ -439,7 +455,8 @@
     "explodesOnDeath": false,
     "explosionRadius": 0,
     "explosionDamage": 0,
-    "unlockWave": 10
+    "unlockWave": 10,
+    "behaviorSummary": "Two zombies fused into one body. Slightly more durable, slow or unstable, with wider and heavier melee swings; no complex unique ability is required."
   },
   {
     "id": "broodmother",
@@ -465,7 +482,8 @@
     "explodesOnDeath": false,
     "explosionRadius": 0,
     "explosionDamage": 0,
-    "unlockWave": 11
+    "unlockWave": 11,
+    "behaviorSummary": "Female spawner with a swollen abdomen. Telegraphs, produces one fast low-health baby zombie, recovers and repeats; suggested active baby cap is 4–6."
   },
   {
     "id": "darkling",
@@ -491,7 +509,8 @@
     "explodesOnDeath": false,
     "explosionRadius": 0,
     "explosionDamage": 0,
-    "unlockWave": 12
+    "unlockWave": 12,
+    "behaviorSummary": "Fast, aggressive and favours dark interiors. Full speed in darkness; dim light slows it and bright light makes it retreat, hesitate or become disoriented. Eye centres stay glossy black with a red luminous rim."
   },
   {
     "id": "tentacle_mutant",
@@ -517,7 +536,8 @@
     "explodesOnDeath": false,
     "explosionRadius": 0,
     "explosionDamage": 0,
-    "unlockWave": 13
+    "unlockWave": 13,
+    "behaviorSummary": "Keeps mid-range pressure with 3–5 back tentacles. Telegraphs ranged strikes and grab-pulls; the player can struggle or damage the attached tentacle to escape."
   },
   {
     "id": "drowned",
@@ -543,7 +563,8 @@
     "explodesOnDeath": false,
     "explosionRadius": 0,
     "explosionDamage": 0,
-    "unlockWave": 1
+    "unlockWave": 1,
+    "behaviorSummary": "Water-damaged standard zombie with algae and wet details. Can emerge from flooded areas to ambush; moves/swims faster in water than on land."
   },
   {
     "id": "burned",
@@ -569,7 +590,8 @@
     "explodesOnDeath": false,
     "explosionRadius": 0,
     "explosionDamage": 0,
-    "unlockWave": 1
+    "unlockWave": 1,
+    "behaviorSummary": "Charred and smouldering standard zombie. Leaves temporary burning patches and can ignite or damage the player on contact; fire effects remain separate from the body mesh."
   },
   {
     "id": "frostbitten",
@@ -595,7 +617,8 @@
     "explodesOnDeath": false,
     "explosionRadius": 0,
     "explosionDamage": 0,
-    "unlockWave": 1
+    "unlockWave": 1,
+    "behaviorSummary": "Cold-adapted standard zombie with frost details, higher durability and cold resistance. Slightly slower; may leave frost particles or cold traces."
   },
   {
     "id": "toxic",
@@ -621,7 +644,8 @@
     "explodesOnDeath": false,
     "explosionRadius": 0,
     "explosionDamage": 0,
-    "unlockWave": 1
+    "unlockWave": 1,
+    "behaviorSummary": "Chemical standard zombie with leaking vapour/fluid. On death releases a poisonous cloud that can affect players and nearby zombies, and may leave toxic puddles."
   },
   {
     "id": "excavated",
@@ -647,7 +671,8 @@
     "explodesOnDeath": false,
     "explosionRadius": 0,
     "explosionDamage": 0,
-    "unlockWave": 1
+    "unlockWave": 1,
+    "behaviorSummary": "Dirt- and debris-covered underground variant. Digs through soft ground or designated diggable surfaces, travels a limited tunnel and emerges nearby to ambush; cannot dig through concrete or solid rock."
   },
   {
     "id": "abomination",
@@ -673,7 +698,8 @@
     "explodesOnDeath": false,
     "explosionRadius": 0,
     "explosionDamage": 0,
-    "unlockWave": 99
+    "unlockWave": 99,
+    "behaviorSummary": "Multi-arm boss: ground slam, wide sweep, grab-and-throw, stomp and low-health rage. Each arm has independent durability; losing arms disables associated attacks and changes its pattern."
   },
   {
     "id": "butcher",
@@ -699,7 +725,8 @@
     "explodesOnDeath": false,
     "explosionRadius": 0,
     "explosionDamage": 0,
-    "unlockWave": 99
+    "unlockWave": 99,
+    "behaviorSummary": "Boss with an enormous blade arm: cleave, overhead execution, charge, corpse/debris throw and frenzy chains. The weapon arm is a key weak point; destroying it reduces damage output."
   },
   {
     "id": "nest_mother",
@@ -725,7 +752,8 @@
     "explodesOnDeath": false,
     "explosionRadius": 0,
     "explosionDamage": 0,
-    "unlockWave": 99
+    "unlockWave": 99,
+    "behaviorSummary": "Mostly immobile spawning boss. Produces small infected, uses acidic vomit, tentacle strikes, ground eruptions and screeches. Independent growth pods can be destroyed to reduce spawning; exposed core takes increased damage."
   },
   {
     "id": "juggernaut_prime",
@@ -751,7 +779,8 @@
     "explodesOnDeath": false,
     "explosionRadius": 0,
     "explosionDamage": 0,
-    "unlockWave": 99
+    "unlockWave": 99,
+    "behaviorSummary": "Armoured boss with bull rush, earthquake shockwave, backhand, body slam and roar. Modular armour plates protect exposed weak-point cores; strips remaining armour and accelerates at low health."
   },
   {
     "id": "hollow",
@@ -777,6 +806,7 @@
     "explodesOnDeath": false,
     "explosionRadius": 0,
     "explosionDamage": 0,
-    "unlockWave": 99
+    "unlockWave": 99,
+    "behaviorSummary": "Mobile stalking boss: pounce, long-range impale, wall/ceiling crawl, grab-and-drag and disorienting screech. Every limb has independent durability and damage changes its movement and attack set."
   }
 ]
