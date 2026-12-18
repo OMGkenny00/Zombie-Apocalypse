@@ -1779,7 +1779,7 @@ export class EnemyManager {
         e.bodyPivot.rotation.z = Math.sin(e.walkCycle * 0.8) * 0.025;
         const crawlPhase = e.walkCycle * 1.55;
         const crawlBob = moveActive ? Math.abs(Math.sin(crawlPhase * 2)) * 0.025 : 0;
-        e.bodyPivot.position.y = 0.2 + crawlBob;
+        e.bodyPivot.position.y = 0.2 + 0.26 * e.def.heightScale + crawlBob;
 
         // The shoulders alternately reach forward, plant, and pull the chest along.
         // Arm reach is animated on local Y; with the prone body rotation this becomes
@@ -1792,11 +1792,11 @@ export class EnemyManager {
         const rightPull = moveActive ? Math.max(0, -Math.sin(rightPhase)) : 0;
 
         if (!e.leftArmDetached) {
-          e.leftArm.position.set(-0.39, 1.06 + leftReach, 0.07);
+          e.leftArm.position.set(-0.39, 1.48 + leftReach, 0.07);
           e.leftArm.rotation.set(-Math.PI / 2 + leftPull * 0.22, 0, Math.cos(leftPhase) * 0.11);
         }
         if (!e.rightArmDetached) {
-          e.rightArm.position.set(0.39, 1.06 + rightReach, 0.07);
+          e.rightArm.position.set(0.39, 1.48 + rightReach, 0.07);
           e.rightArm.rotation.set(-Math.PI / 2 + rightPull * 0.22, 0, -Math.cos(rightPhase) * 0.11);
         }
 
@@ -1831,7 +1831,7 @@ export class EnemyManager {
         e.bodyPivot.rotation.z = moveActive
           ? Math.sin(e.walkCycle * 0.5) * 0.035 + hop * 0.18
           : Math.sin(e.walkCycle * 0.25) * 0.012;
-        e.bodyPivot.position.y = 0.92 * e.def.heightScale + hop;
+        e.bodyPivot.position.y = 1.18 * e.def.heightScale + hop;
         const legSwing = moveActive ? Math.sin(e.walkCycle) * (oneLegHopping ? 0.34 : 0.58) : 0;
         if (!e.leftLegDetached) e.leftLeg.rotation.x = legSwing;
         if (!e.rightLegDetached) e.rightLeg.rotation.x = -legSwing;
@@ -1860,8 +1860,8 @@ export class EnemyManager {
       if (!e.crawling) {
         const lunge = e.attackTimer > e.def.attackCooldown * 0.65 ? -0.55 : 0;
         const armSwing = moveActive ? Math.sin(e.walkCycle) * 0.26 : Math.sin(e.walkCycle * 0.5) * 0.045;
-        if (!e.leftArmDetached) e.leftArm.rotation.set(lunge + armSwing, 0, 0.04);
-        if (!e.rightArmDetached) e.rightArm.rotation.set(lunge - armSwing, 0, -0.04);
+        if (!e.leftArmDetached) e.leftArm.rotation.set(0.24 + lunge + armSwing, 0, 0.04);
+        if (!e.rightArmDetached) e.rightArm.rotation.set(0.24 + lunge - armSwing, 0, -0.04);
         e.headMesh.rotation.z = Math.sin(e.walkCycle * 0.45) * 0.045;
       }
     }
