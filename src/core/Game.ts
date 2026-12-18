@@ -4,6 +4,8 @@ import { CameraController } from '../camera/CameraController';
 import { ShopCatalogItem, ShopManager } from '../economy/ShopManager';
 import { ParticleManager } from '../effects/ParticleManager';
 import { EnemyManager } from '../enemies/EnemyManager';
+import { getEnemyDefinition } from '../enemies/EnemyTypes';
+import { TEST_ROOMS } from '../data/TestRoster';
 import { NormalMode } from '../gameModes/NormalMode';
 import { InputManager } from '../input/InputManager';
 import { ProceduralMapProvider } from '../maps/MapProvider';
@@ -25,13 +27,6 @@ const _aimHit = new THREE.Vector3();
 const _muzzlePos = new THREE.Vector3();
 const _aimDir = new THREE.Vector2();
 const _projVec = new THREE.Vector3();
-
-const TEST_ROOMS = [
-  { id: 'walker', label: 'Walker Bay', typeId: 'walker', centerZ: -25.5 },
-  { id: 'runner', label: 'Runner Bay', typeId: 'runner', centerZ: -8.5 },
-  { id: 'brute', label: 'Brute Bay', typeId: 'brute', centerZ: 8.5 },
-  { id: 'exploder', label: 'Exploder Bay', typeId: 'exploder', centerZ: 25.5 },
-] as const;
 
 export class Game {
   readonly events = new EventBus();
@@ -56,8 +51,8 @@ export class Game {
   private campaignBlueprint: Awaited<ReturnType<ProceduralMapProvider['generateBlueprint']>> | null = null;
   private readonly testLogger = new TestSessionLogger();
   private testRoomIndex = 0;
-  private testSpecimenUids: Array<number | null> = [null, null, null, null];
-  private testSpawnCounts = [0, 0, 0, 0];
+  private testSpecimenUids: Array<number | null> = TEST_ROOMS.map(() => null);
+  private testSpawnCounts = TEST_ROOMS.map(() => 0);
   private testSnapshotTimer = 0.4;
   private testStateTimer = 0;
   private phaseBeforePause: GamePhase = 'playing';
@@ -267,17 +262,17 @@ export class Game {
     this.scavengedCratesThisWave.clear();
     this.nearbyCrateId = null;
     this.testRoomIndex = 0;
-    this.testSpecimenUids = [null, null, null, null];
-    this.testSpawnCounts = [0, 0, 0, 0];
+    this.testSpecimenUids = TEST_ROOMS.map(() => null);
+    this.testSpawnCounts = TEST_ROOMS.map(() => 0);
     this.testSnapshotTimer = 0.4;
     this.testStateTimer = 0;
 
     this.phase = 'testing';
     this.syncInputMenuMode();
     this.player.setMenuPreviewVisibility(true);
-    this.player.reset(0, TEST_ROOMS[0].centerZ - 5.3);
+    this.player.reset(TEST_ROOMS[0].centerX, TEST_ROOMS[0].centerZ - 5.3);
     this.player.setWeaponVisual('pistol', '#38bdf8');
-    this.aimWorldX = 0;
+    this.aimWorldX = TEST_ROOMS[0].centerX;
     this.aimWorldZ = TEST_ROOMS[0].centerZ + 1.5;
     this.cameraController.setTarget(this.player.x, this.player.z, true);
     this.cameraController.recenter(this.settings.cameraDistance);
@@ -292,7 +287,7 @@ export class Game {
 
     for (let i = 0; i < TEST_ROOMS.length; i++) {
       const room = TEST_ROOMS[i];
-      const specimen = this.enemies.spawnEnemy(room.typeId, 0, room.centerZ + 1.0);
+      const specimen = this.enemies.spawnEnemy(room.typeId, room.centerX, room.centerZ + 1.0);
       this.testSpecimenUids[i] = specimen.uid;
       this.testSpawnCounts[i] = 1;
     }
@@ -311,8 +306,8 @@ export class Game {
     const safeIndex = Math.max(0, Math.min(TEST_ROOMS.length - 1, Math.floor(index)));
     this.testRoomIndex = safeIndex;
     const room = TEST_ROOMS[safeIndex];
-    this.player.reset(0, room.centerZ - 5.3);
-    this.aimWorldX = 0;
+    this.player.reset(room.centerX, room.centerZ - 5.3);
+    this.aimWorldX = room.centerX;
     this.aimWorldZ = room.centerZ + 1.5;
     this.cameraController.setTarget(this.player.x, this.player.z, true);
     this.enemies.setTestFocus(this.testSpecimenUids[safeIndex]);
@@ -329,7 +324,7 @@ export class Game {
     if (this.phase !== 'testing') return;
     const room = TEST_ROOMS[this.testRoomIndex];
     const spawnCount = ++this.testSpawnCounts[this.testRoomIndex];
-    const x = (Math.random() - 0.5) * 1.8;
+    const x = room.centerX + (Math.random() - 0.5) * 1.8;
     const specimen = this.enemies.spawnEnemy(room.typeId, x, room.centerZ + 1.0 + (Math.random() - 0.5) * 0.8);
     this.testSpecimenUids[this.testRoomIndex] = specimen.uid;
     this.enemies.setTestFocus(specimen.uid);
@@ -385,23 +380,20 @@ export class Game {
         id: entry.id,
         label: entry.label,
         enemyId: entry.typeId,
+        category: entry.category,
+        behaviorSummary: getEnemyDefinition(entry.typeId).behaviorSummary ?? '',
         specimenState: !specimen ? 'not spawned' as const : specimen.alive ? 'alive' as const : 'dead' as const,
         spawnCount: this.testSpawnCounts[index],
       };
     });
     const current = rooms[this.testRoomIndex];
-    const enemyName = room.typeId === 'brute'
-      ? 'Armoured Brute'
-      : room.typeId === 'exploder'
-        ? 'Volatile Exploder'
-        : room.typeId === 'runner'
-          ? 'Runner'
-          : 'Walker';
+    const enemyDefinition = getEnemyDefinition(room.typeId);
     this.events.emit('test:state', {
       rooms,
       activeRoomId: room.id,
       activeRoomLabel: room.label,
-      activeEnemyName: enemyName,
+      activeEnemyName: enemyDefinition.name,
+      activeBehaviorSummary: enemyDefinition.behaviorSummary ?? '',
       activeSpecimenState: current.specimenState,
       elapsedSeconds: Math.round(this.testLogger.elapsedSeconds * 10) / 10,
       logEventCount: this.testLogger.eventCount,
