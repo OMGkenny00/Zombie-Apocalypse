@@ -42,7 +42,10 @@ export interface EnemyInstance {
   leftLegDetached: boolean;
   rightLegDetached: boolean;
   crawling: boolean;
+  hopTimer: number;
+  bloodTrailTimer: number;
   injuryCooldown: number;
+  ragdollLimbVelocity: THREE.Vector4;
   ragdollAge: number;
   ragdollVelocityX: number;
   ragdollVelocityZ: number;
@@ -99,6 +102,8 @@ export class EnemyManager {
     const def = getEnemyDefinition(typeId);
     const root = new THREE.Group();
     const bodyPivot = new THREE.Group();
+    // Apply yaw after the prone rotation so crawlers still face the player.
+    bodyPivot.rotation.order = 'YXZ';
     const bodyModel = new THREE.Group();
     bodyPivot.position.y = 0.92 * def.heightScale;
     bodyModel.position.y = -0.92 * def.heightScale;
@@ -233,7 +238,10 @@ export class EnemyManager {
       leftLegDetached: false,
       rightLegDetached: false,
       crawling: false,
+      hopTimer: 0,
+      bloodTrailTimer: 0.06 + Math.random() * 0.12,
       injuryCooldown: 0,
+      ragdollLimbVelocity: new THREE.Vector4(),
       ragdollAge: 0,
       ragdollVelocityX: 0,
       ragdollVelocityZ: 0,
@@ -276,12 +284,15 @@ export class EnemyManager {
     enemy.knockVx += dirX * effectiveKb;
     enemy.knockVz += dirZ * effectiveKb;
 
-    if (Math.random() < 0.14) {
+    if (Math.random() < 0.22) {
       this.particles.spawnBloodSplat(
         enemy.x + (Math.random() - 0.5) * 0.45,
         enemy.z + (Math.random() - 0.5) * 0.45,
         0.35 + Math.random() * 0.3,
       );
+    }
+    if (Math.random() < 0.3) {
+      this.particles.spawnBloodBurst(enemy.x, 0.58, enemy.z, dirX, dirZ, 3, false);
     }
 
     this.tryRandomDismember(enemy, amount, dirX, dirZ, knockback, enemy.health > 0);
@@ -347,22 +358,24 @@ export class EnemyManager {
     force: number,
     canBecomeCrawler: boolean,
   ): void {
-    if (damage < 14 || enemy.crawling || enemy.injuryCooldown > 0) return;
+    if (damage < 14 || enemy.injuryCooldown > 0) return;
 
     const damageFactor = THREE.MathUtils.clamp(damage / 120, 0, 1);
     const forceFactor = THREE.MathUtils.clamp(force / 10, 0, 1);
     const oneLegLost = enemy.leftLegDetached !== enemy.rightLegDetached;
+    const isLarge = enemy.def.category === 'heavy' || enemy.def.widthScale > 1.05;
 
     let chance = 0.38 + damageFactor * 0.09 + forceFactor * 0.04;
     if (oneLegLost) chance += 0.18;
     if (enemy.def.id === 'brute') chance *= 0.45;
     chance = THREE.MathUtils.clamp(chance, 0.12, 0.68);
 
-    // Prevent multi-pellet shotguns from removing several parts in one frame.
+    // Keep multi-pellet weapons from removing several parts in a single frame.
     enemy.injuryCooldown = 0.16;
     if (Math.random() >= chance) return;
 
-    const canCrawl = canBecomeCrawler &&
+    const canCrawl =
+      canBecomeCrawler &&
       enemy.def.category === 'basic' &&
       enemy.def.widthScale <= 1.05;
 
@@ -372,18 +385,37 @@ export class EnemyManager {
       weight: number;
     }> = [];
 
-    if (!enemy.leftArmDetached) candidates.push({ mesh: enemy.leftArm, key: 'leftArmDetached', weight: 0.62 });
-    if (!enemy.rightArmDetached) candidates.push({ mesh: enemy.rightArm, key: 'rightArmDetached', weight: 0.62 });
-    if (!enemy.leftLegDetached) candidates.push({
-      mesh: enemy.leftLeg,
-      key: 'leftLegDetached',
-      weight: oneLegLost ? 7.5 : 3.2,
-    });
-    if (!enemy.rightLegDetached) candidates.push({
-      mesh: enemy.rightLeg,
-      key: 'rightLegDetached',
-      weight: oneLegLost ? 7.5 : 3.2,
-    });
+    // Larger silhouettes and existing crawlers can only lose arms.
+    // Smaller upright zombies can lose legs; after the first injury the
+    // remaining leg is strongly favoured to create a one-leg hop state.
+    if (!enemy.leftArmDetached) {
+      candidates.push({
+        mesh: enemy.leftArm,
+        key: 'leftArmDetached',
+        weight: enemy.crawling || isLarge ? 1.1 : 0.62,
+      });
+    }
+    if (!enemy.rightArmDetached) {
+      candidates.push({
+        mesh: enemy.rightArm,
+        key: 'rightArmDetached',
+        weight: enemy.crawling || isLarge ? 1.1 : 0.62,
+      });
+    }
+    if (!enemy.crawling && !isLarge && !enemy.leftLegDetached) {
+      candidates.push({
+        mesh: enemy.leftLeg,
+        key: 'leftLegDetached',
+        weight: oneLegLost ? 7.5 : 3.2,
+      });
+    }
+    if (!enemy.crawling && !isLarge && !enemy.rightLegDetached) {
+      candidates.push({
+        mesh: enemy.rightLeg,
+        key: 'rightLegDetached',
+        weight: oneLegLost ? 7.5 : 3.2,
+      });
+    }
     if (candidates.length === 0) return;
 
     const totalWeight = candidates.reduce((total, candidate) => total + candidate.weight, 0);
@@ -397,29 +429,40 @@ export class EnemyManager {
       }
     }
 
-    const selectedIsLeg = selected.key === 'leftLegDetached' || selected.key === 'rightLegDetached';
+    const selectedIsLeg =
+      selected.key === 'leftLegDetached' || selected.key === 'rightLegDetached';
     this.detachLimb(enemy, selected.mesh, selected.key, dirX, dirZ, force);
 
-    // Sometimes one powerful injury can destroy both legs, making a living
-    // crawler visible without requiring two separate low-health hits.
-    if (selectedIsLeg && canCrawl && !oneLegLost && Math.random() < 0.38) {
-      if (selected.key === 'leftLegDetached') {
-        this.detachLimb(enemy, enemy.rightLeg, 'rightLegDetached', dirX, dirZ, force * 0.85);
-      } else {
-        this.detachLimb(enemy, enemy.leftLeg, 'leftLegDetached', dirX, dirZ, force * 0.85);
-      }
+    // A first leg injury triggers a short, weak one-foot hop before the zombie
+    // drops into a crawl while retaining its remaining leg.
+    if (selectedIsLeg && canCrawl && !oneLegLost) {
+      enemy.hopTimer = 0.82 + Math.random() * 0.2;
+      enemy.vx *= 0.7;
+      enemy.vz *= 0.7;
+      this.particles.spawnBloodBurst(enemy.x, 0.54, enemy.z, dirX, dirZ, 8, false);
+      this.particles.spawnBloodSplat(enemy.x, enemy.z, 0.72);
     }
 
+    // A second leg injury, during the hop or later, enters the same crawl state.
     if (canCrawl && enemy.leftLegDetached && enemy.rightLegDetached) {
-      enemy.crawling = true;
-      enemy.vx *= 0.18;
-      enemy.vz *= 0.18;
-      enemy.bodyPivot.rotation.x = Math.PI / 2;
-      enemy.bodyPivot.rotation.z = 0;
-      enemy.bodyPivot.position.y = 0.2;
-      this.particles.spawnBloodBurst(enemy.x, 0.42, enemy.z, dirX, dirZ, 22, false);
-      this.particles.spawnBloodSplat(enemy.x, enemy.z, 1.05);
+      this.enterCrawler(enemy, dirX, dirZ);
     }
+  }
+
+  private enterCrawler(enemy: EnemyInstance, dirX: number, dirZ: number): void {
+    if (enemy.crawling) return;
+    enemy.crawling = true;
+    enemy.hopTimer = 0;
+    enemy.vx *= 0.18;
+    enemy.vz *= 0.18;
+    enemy.bodyPivot.rotation.order = 'YXZ';
+    enemy.bodyPivot.rotation.x = Math.PI / 2;
+    enemy.bodyPivot.rotation.y = enemy.yaw;
+    enemy.bodyPivot.rotation.z = 0;
+    enemy.bodyPivot.position.y = 0.2;
+    enemy.bloodTrailTimer = 0.02;
+    this.particles.spawnBloodBurst(enemy.x, 0.42, enemy.z, dirX, dirZ, 18, false);
+    this.particles.spawnBloodSplat(enemy.x, enemy.z, 0.95);
   }
 
   private updateDetachedLimbs(dt: number): void {
@@ -464,82 +507,38 @@ export class EnemyManager {
 
   private startRagdoll(enemy: EnemyInstance): void {
     enemy.ragdollAge = 0;
-    enemy.ragdollVelocityX = enemy.knockVx * 0.22;
-    enemy.ragdollVelocityZ = enemy.knockVz * 0.22;
+    enemy.ragdollVelocityX = THREE.MathUtils.clamp(enemy.knockVx * 0.14, -1.8, 1.8);
+    enemy.ragdollVelocityZ = THREE.MathUtils.clamp(enemy.knockVz * 0.14, -1.8, 1.8);
 
     const fallSign = Math.random() < 0.5 ? -1 : 1;
-    if (Math.random() < 0.5) {
-      enemy.ragdollAngularVelocityX = fallSign * (3.6 + Math.random() * 2.6);
-      enemy.ragdollAngularVelocityZ = (Math.random() - 0.5) * 1.8;
-    } else {
-      enemy.ragdollAngularVelocityZ = fallSign * (3.6 + Math.random() * 2.6);
-      enemy.ragdollAngularVelocityX = (Math.random() - 0.5) * 1.8;
-    }
+    enemy.ragdollAngularVelocityX = enemy.crawling
+      ? (Math.random() - 0.5) * 0.5
+      : fallSign * (2.8 + Math.random() * 1.1);
+    enemy.ragdollAngularVelocityZ = (Math.random() - 0.5) * (enemy.crawling ? 0.7 : 1.1);
+
+    // Keep the head and limbs connected to the torso. The old spring-based
+    // detached-piece simulation made ordinary hits look like the model exploded apart.
+    enemy.ragdollLimbVelocity.set(
+      (Math.random() - 0.5) * 2.2,
+      (Math.random() - 0.5) * 2.2,
+      (Math.random() - 0.5) * 1.7,
+      (Math.random() - 0.5) * 1.7,
+    );
 
     if (enemy.crawling) {
+      enemy.bodyPivot.rotation.order = 'YXZ';
       enemy.bodyPivot.rotation.x = Math.PI / 2;
+      enemy.bodyPivot.rotation.y = enemy.yaw;
+      enemy.bodyPivot.rotation.z = 0;
       enemy.bodyPivot.position.y = 0.2;
-      enemy.ragdollAngularVelocityX *= 0.18;
-      enemy.ragdollAngularVelocityZ *= 0.35;
-    }
-
-    enemy.bodyPivot.updateWorldMatrix(true, true);
-    const parts: Array<{ object: THREE.Object3D; visible: boolean }> = [
-      { object: enemy.headMesh, visible: enemy.headMesh.visible },
-      { object: enemy.leftArm, visible: !enemy.leftArmDetached && enemy.leftArm.visible },
-      { object: enemy.rightArm, visible: !enemy.rightArmDetached && enemy.rightArm.visible },
-      { object: enemy.leftLeg, visible: !enemy.leftLegDetached && enemy.leftLeg.visible },
-      { object: enemy.rightLeg, visible: !enemy.rightLegDetached && enemy.rightLeg.visible },
-    ];
-
-    for (const part of parts) {
-      if (!part.visible) continue;
-
-      const worldPosition = part.object.getWorldPosition(new THREE.Vector3());
-      const localAnchor = enemy.bodyPivot.worldToLocal(worldPosition.clone());
-      const worldQuaternion = part.object.getWorldQuaternion(new THREE.Quaternion());
-      const worldScale = part.object.getWorldScale(new THREE.Vector3());
-
-      // Reparent and explicitly restore world transform, avoiding decomposition
-      // through the non-uniform body-model scale.
-      this.group.add(part.object);
-      part.object.position.copy(worldPosition);
-      part.object.quaternion.copy(worldQuaternion);
-      part.object.scale.copy(worldScale);
-      part.object.frustumCulled = false;
-
-      let groundRadius = 0.12;
-      if (part.object instanceof THREE.Mesh) {
-        part.object.geometry.computeBoundingSphere();
-        const boundsRadius = part.object.geometry.boundingSphere?.radius ?? 0.3;
-        groundRadius = THREE.MathUtils.clamp(
-          boundsRadius * Math.max(worldScale.x, worldScale.y, worldScale.z) * 0.34,
-          0.08,
-          0.24,
-        );
-      }
-
-      this.ragdollSegments.push({
-        owner: enemy,
-        object: part.object,
-        localAnchor,
-        velocity: new THREE.Vector3(
-          enemy.ragdollVelocityX + (Math.random() - 0.5) * 1.5,
-          1.0 + Math.random() * 2.2,
-          enemy.ragdollVelocityZ + (Math.random() - 0.5) * 1.5,
-        ),
-        angularVelocity: new THREE.Vector3(
-          (Math.random() - 0.5) * 9,
-          (Math.random() - 0.5) * 8,
-          (Math.random() - 0.5) * 9,
-        ),
-        groundRadius,
-      });
+      enemy.ragdollLimbVelocity.multiplyScalar(0.35);
     }
   }
 
   private updateRagdollBodies(dt: number): void {
-    const damping = Math.exp(-3.2 * dt);
+    const bodyDamping = Math.exp(-3.65 * dt);
+    const limbDamping = Math.exp(-5.2 * dt);
+
     for (const enemy of this.enemies) {
       if (!enemy.dying) continue;
 
@@ -547,24 +546,38 @@ export class EnemyManager {
       enemy.bodyPivot.rotation.x += enemy.ragdollAngularVelocityX * dt;
       enemy.bodyPivot.rotation.z += enemy.ragdollAngularVelocityZ * dt;
 
-      const limit = enemy.crawling ? 1.62 : 1.42;
+      const limit = enemy.crawling ? 1.72 : 1.48;
       if (enemy.bodyPivot.rotation.x > limit) {
         enemy.bodyPivot.rotation.x = limit;
-        enemy.ragdollAngularVelocityX *= -0.12;
+        enemy.ragdollAngularVelocityX *= -0.08;
       } else if (enemy.bodyPivot.rotation.x < -limit) {
         enemy.bodyPivot.rotation.x = -limit;
-        enemy.ragdollAngularVelocityX *= -0.12;
+        enemy.ragdollAngularVelocityX *= -0.08;
       }
       if (enemy.bodyPivot.rotation.z > limit) {
         enemy.bodyPivot.rotation.z = limit;
-        enemy.ragdollAngularVelocityZ *= -0.12;
+        enemy.ragdollAngularVelocityZ *= -0.08;
       } else if (enemy.bodyPivot.rotation.z < -limit) {
         enemy.bodyPivot.rotation.z = -limit;
-        enemy.ragdollAngularVelocityZ *= -0.12;
+        enemy.ragdollAngularVelocityZ *= -0.08;
       }
 
-      enemy.ragdollAngularVelocityX *= damping;
-      enemy.ragdollAngularVelocityZ *= damping;
+      enemy.ragdollAngularVelocityX *= bodyDamping;
+      enemy.ragdollAngularVelocityZ *= bodyDamping;
+
+      // Small joint flops add weight without pulling limbs away from the body.
+      const joint = enemy.ragdollLimbVelocity;
+      if (!enemy.leftArmDetached) {
+        if (enemy.crawling) enemy.leftArm.rotation.z += joint.x * dt * 0.32;
+        else enemy.leftArm.rotation.x += joint.x * dt;
+      }
+      if (!enemy.rightArmDetached) {
+        if (enemy.crawling) enemy.rightArm.rotation.z += joint.y * dt * 0.32;
+        else enemy.rightArm.rotation.x += joint.y * dt;
+      }
+      if (!enemy.leftLegDetached) enemy.leftLeg.rotation.x += joint.z * dt;
+      if (!enemy.rightLegDetached) enemy.rightLeg.rotation.x += joint.w * dt;
+      joint.multiplyScalar(limbDamping);
 
       const rx = enemy.bodyPivot.rotation.x;
       const rz = enemy.bodyPivot.rotation.z;
@@ -848,9 +861,10 @@ export class EnemyManager {
       e.knockVx = THREE.MathUtils.damp(e.knockVx, 0, 10, dt);
       e.knockVz = THREE.MathUtils.damp(e.knockVz, 0, 10, dt);
 
+      const oneLegLost = e.leftLegDetached !== e.rightLegDetached;
       const legMobility = e.crawling
-        ? (e.leftArmDetached && e.rightArmDetached ? 0.24 : 0.42)
-        : (e.leftLegDetached || e.rightLegDetached ? 0.76 : 1);
+        ? (e.leftArmDetached && e.rightArmDetached ? 0.14 : 0.42)
+        : (oneLegLost ? 0.58 : 1);
       const effectiveSpeed = e.speed * legMobility;
       const effectiveAttackRange = e.crawling ? 0.98 : e.def.attackRange;
       const moveActive = distToPlayer > effectiveAttackRange * 0.72;
@@ -888,23 +902,54 @@ export class EnemyManager {
       e.group.position.set(e.x, 0, e.z);
       e.bodyPivot.rotation.y = e.yaw;
 
+      // A single remaining leg gives a short, weak hop before the zombie collapses.
+      if (!e.crawling && e.hopTimer > 0) {
+        e.hopTimer = Math.max(0, e.hopTimer - dt);
+        if (e.hopTimer <= 0) this.enterCrawler(e, dirX, dirZ);
+      }
+
       // Walk / crawl animation
       const speedMag = Math.hypot(e.vx, e.vz);
-      e.walkCycle += dt * Math.max(2.5, speedMag * 1.9);
+      e.walkCycle += dt * Math.max(2.5, speedMag * 1.9) * (e.hopTimer > 0 ? 1.35 : 1);
       if (e.crawling) {
+        e.bodyPivot.rotation.order = 'YXZ';
         e.bodyPivot.rotation.x = Math.PI / 2;
         e.bodyPivot.rotation.z = 0;
         e.bodyPivot.position.y = 0.2;
-        const crawlSwing = moveActive ? Math.sin(e.walkCycle * 1.55) * 0.38 : 0;
-        if (!e.leftArmDetached) e.leftArm.rotation.set(-Math.PI / 2, 0, crawlSwing);
-        if (!e.rightArmDetached) e.rightArm.rotation.set(-Math.PI / 2, 0, -crawlSwing);
+
+        // Reach both arms ahead of the chest and alternate their pull.
+        const crawlSwing = moveActive ? Math.sin(e.walkCycle * 1.55) * 0.34 : 0;
+        if (!e.leftArmDetached) {
+          e.leftArm.position.z = 0.43;
+          e.leftArm.rotation.set(-Math.PI / 2, 0, crawlSwing);
+        }
+        if (!e.rightArmDetached) {
+          e.rightArm.position.z = 0.43;
+          e.rightArm.rotation.set(-Math.PI / 2, 0, -crawlSwing);
+        }
+        if (!e.leftLegDetached) e.leftLeg.rotation.x = 0.12;
+        if (!e.rightLegDetached) e.rightLeg.rotation.x = -0.12;
+
+        // A crawler leaves an irregular smear and broken droplets behind its body.
+        e.bloodTrailTimer -= dt;
+        if (e.bloodTrailTimer <= 0 && speedMag > 0.18) {
+          const moveX = e.vx / speedMag;
+          const moveZ = e.vz / speedMag;
+          const trailWeight = e.leftLegDetached && e.rightLegDetached ? 1 : 0.72;
+          this.particles.spawnBloodTrail(e.x, e.z, moveX, moveZ, trailWeight);
+          e.bloodTrailTimer = 0.16 + Math.random() * 0.09;
+        }
       } else {
         e.bodyPivot.rotation.x = 0;
+        const oneLegHopping = (e.leftLegDetached !== e.rightLegDetached) && e.hopTimer > 0;
+        const hop = oneLegHopping
+          ? (moveActive ? Math.max(0, Math.sin(e.walkCycle * 2.8)) * 0.12 : 0.015)
+          : 0;
         e.bodyPivot.rotation.z = moveActive
-          ? Math.sin(e.walkCycle * 0.5) * 0.035
+          ? Math.sin(e.walkCycle * 0.5) * 0.035 + hop * 0.18
           : Math.sin(e.walkCycle * 0.25) * 0.012;
-        e.bodyPivot.position.y = 0.92 * e.def.heightScale;
-        const legSwing = moveActive ? Math.sin(e.walkCycle) * 0.58 : 0;
+        e.bodyPivot.position.y = 0.92 * e.def.heightScale + hop;
+        const legSwing = moveActive ? Math.sin(e.walkCycle) * (oneLegHopping ? 0.34 : 0.58) : 0;
         if (!e.leftLegDetached) e.leftLeg.rotation.x = legSwing;
         if (!e.rightLegDetached) e.rightLeg.rotation.x = -legSwing;
       }
