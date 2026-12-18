@@ -1,4 +1,4 @@
-import { ENEMY_DEFINITIONS, EnemyCategory, getEnemyDefinition } from '../enemies/EnemyTypes';
+import { ENEMY_DEFINITIONS, getEnemyDefinition, type EnemyCategory } from '../enemies/EnemyTypes';
 
 export interface TestRoomDefinition {
   id: string;
