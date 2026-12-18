@@ -641,14 +641,20 @@ export class EnemyManager {
         addPlate(rightArm, [0.4, 0.4, 0.48], [0, 0, 0.34]);
         addPlate(torsoGroup, [1.08, 0.64, 0.6], [0, 0.08, 0.05]);
         break;
-      case 'shielded':
-        // Raised, thick riot shield with separate rim and horizontal braces.
-        addPlate(torsoGroup, [0.78, 1.02, 0.18], [0, -0.02, 0.48]);
-        addPlate(torsoGroup, [0.9, 0.08, 0.22], [0, 0.48, 0.48]);
-        addPlate(torsoGroup, [0.9, 0.08, 0.22], [0, -0.5, 0.48]);
-        addPlate(torsoGroup, [0.08, 0.94, 0.22], [-0.4, -0.02, 0.48]);
-        addPlate(torsoGroup, [0.08, 0.94, 0.22], [0.4, -0.02, 0.48]);
+      case 'shielded': {
+        const shieldRoot = new THREE.Group();
+        shieldRoot.name = 'RiotShieldModule';
+        shieldRoot.position.set(0, -0.02, 0.48);
+        torsoGroup.add(shieldRoot);
+        addPlate(shieldRoot, [0.78, 1.02, 0.18], [0, 0, 0]);
+        addPlate(shieldRoot, [0.9, 0.08, 0.22], [0, 0.5, 0]);
+        addPlate(shieldRoot, [0.9, 0.08, 0.22], [0, -0.5, 0]);
+        addPlate(shieldRoot, [0.08, 0.94, 0.22], [-0.4, 0, 0]);
+        addPlate(shieldRoot, [0.08, 0.94, 0.22], [0.4, 0, 0]);
+        addPlate(shieldRoot, [0.12, 0.52, 0.08], [-0.18, 0, -0.16], [0, 0, -0.1]);
+        addPlate(shieldRoot, [0.12, 0.52, 0.08], [0.18, 0, -0.16], [0, 0, 0.1]);
         break;
+      }
       case 'mutant':
         for (let i = 0; i < 7; i++) addSpike(torsoGroup, (i - 3) * 0.12, 0.3 + (i % 2) * 0.12, -0.25, 0.16);
         addPlate(torsoGroup, [0.22, 0.4, 0.2], [-0.36, 0.0, 0.2]);
@@ -774,19 +780,46 @@ export class EnemyManager {
         addPlate(torsoGroup, [0.86, 0.64, 0.66], [0.76, 0.5, 0.02]);
         addPlate(torsoGroup, [1.05, 0.22, 0.72], [0, 0.58, -0.08]);
         addPlate(headMesh, [0.68, 0.18, 0.18], [0, 0.22, 0.26]);
+        addPlate(leftArm, [0.42, 0.38, 0.22], [0, 0.02, 0.3]);
+        addPlate(rightArm, [0.42, 0.38, 0.22], [0, 0.02, 0.3]);
+        addPlate(leftLeg, [0.32, 0.38, 0.24], [0, -0.1, 0.02]);
+        addPlate(rightLeg, [0.32, 0.38, 0.24], [0, -0.1, 0.02]);
+        addPlate(leftLeg, [0.3, 0.18, 0.28], [0, -0.36, 0.02]);
+        addPlate(rightLeg, [0.3, 0.18, 0.28], [0, -0.36, 0.02]);
         break;
-      case 'hollow':
+      case 'hollow': {
         headMesh.scale.set(0.86, 1.12, 0.86);
         leftArm.scale.set(0.72, 1.6, 2.2);
         rightArm.scale.set(0.72, 1.6, 2.2);
         leftLeg.scale.set(0.72, 1.8, 0.8);
         rightLeg.scale.set(0.72, 1.8, 0.8);
-        addPlate(torsoGroup, [0.12, 0.68, 0.12], [-0.22, 0.0, 0.22]);
-        addPlate(torsoGroup, [0.12, 0.68, 0.12], [0.22, 0.0, 0.22]);
+        for (let rib = 0; rib < 6; rib++) {
+          const y = 0.28 - rib * 0.12;
+          const spread = 0.2 + rib * 0.025;
+          addPlate(torsoGroup, [spread, 0.09, 0.14], [-spread * 0.7, y, 0.22], [0, 0, -0.32]);
+          addPlate(torsoGroup, [spread, 0.09, 0.14], [spread * 0.7, y, 0.22], [0, 0, 0.32]);
+        }
+        const spineRoot = new THREE.Group();
+        spineRoot.name = 'SegmentedSpine';
+        spineRoot.position.set(0, 0.28, -0.2);
+        torsoGroup.add(spineRoot);
+        for (let vertebra = 0; vertebra < 8; vertebra++) {
+          detail(spineRoot, [0.16, 0.12, 0.18], [0, -vertebra * 0.12, 0], skinMat).name = `Vertebra_${vertebra + 1}`;
+        }
         addPlate(headMesh, [0.18, 0.5, 0.22], [0, -0.24, 0.3]);
-        addClaws(leftArm, accentMat);
-        addClaws(rightArm, accentMat);
+        for (const arm of [leftArm, rightArm]) {
+          for (let finger = 0; finger < 5; finger++) {
+            const spread = (finger - 2) * 0.11;
+            detail(arm, [0.07, 0.08, 0.38 + (finger % 2) * 0.08], [spread, -0.08, 0.58 + Math.abs(finger - 2) * 0.025], skinMat);
+          }
+        }
+        for (const leg of [leftLeg, rightLeg]) {
+          for (let toe = 0; toe < 4; toe++) {
+            detail(leg, [0.06, 0.08, 0.24], [(toe - 1.5) * 0.09, -0.42, 0.25], skinMat);
+          }
+        }
         break;
+      }
     }
 
     bodyModel.scale.set(def.widthScale, def.heightScale * 1.12, def.widthScale);
