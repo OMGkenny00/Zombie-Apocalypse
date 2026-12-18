@@ -494,21 +494,41 @@ export class EnemyManager {
     };
 
     const addSecondArm = (side: -1 | 1, y: number, z: number, length: number): void => {
-      const upper = detail(torsoGroup, [0.22, 0.24, length * 0.48], [side * 0.48, y, z], skinMat, [0, 0, side * -0.7]);
-      detail(upper, [0.2, 0.2, length * 0.5], [side * 0.22, -0.1, length * 0.38], skinMat, [0, 0, side * -0.18]);
-      detail(upper, [0.24, 0.22, 0.22], [side * 0.36, -0.2, length * 0.62], skinMat);
+      // Each secondary arm is a named modular assembly rather than a cluster
+      // of blocks baked into the torso. This gives later animation/ragdoll
+      // passes a stable component root and clear shoulder/elbow/wrist layout.
+      const armRoot = new THREE.Group();
+      armRoot.name = `SecondaryArm_${side < 0 ? 'L' : 'R'}_${Math.round(y * 100)}`;
+      armRoot.position.set(side * 0.48, y, z);
+      torsoGroup.add(armRoot);
+      const upper = detail(armRoot, [0.28, length * 0.42, 0.3], [side * 0.06, -length * 0.18, 0], skinMat, [0, 0, side * -0.22]);
+      upper.name = 'UpperArm';
+      const elbow = detail(armRoot, [0.3, 0.26, 0.3], [side * 0.12, -length * 0.38, 0.04], accentMat);
+      elbow.name = 'ElbowJoint';
+      const forearm = detail(armRoot, [0.25, length * 0.4, 0.28], [side * 0.2, -length * 0.62, length * 0.04], skinMat, [0, 0, side * -0.38]);
+      forearm.name = 'Forearm';
+      const palm = detail(armRoot, [0.3, 0.24, 0.34], [side * 0.3, -length * 0.84, length * 0.08], skinMat);
+      palm.name = 'Hand';
+      for (let finger = 0; finger < 4; finger++) {
+        detail(armRoot, [0.065, 0.18, 0.09], [side * (0.18 + finger * 0.08), -length * 0.98, length * 0.12], skinMat);
+      }
     };
 
     const addTentacle = (parent: THREE.Object3D, x: number, y: number, z: number, length: number, bend: number): void => {
-      const segments = 4;
+      const tentacleRoot = new THREE.Group();
+      tentacleRoot.name = 'SegmentedTentacle';
+      tentacleRoot.position.set(x, y, z);
+      parent.add(tentacleRoot);
+      const segments = 5;
       for (let segment = 0; segment < segments; segment++) {
         const t = (segment + 0.5) / segments;
         const width = 0.18 * (1 - t * 0.48);
-        detail(parent, [width, width, length / segments * 1.18],
-          [x + bend * t * t, y + Math.sin(t * Math.PI) * 0.22, z - length * t],
+        const part = detail(tentacleRoot, [width, width, length / segments * 1.18],
+          [bend * t * t, Math.sin(t * Math.PI) * 0.22, -length * t],
           accentMat, [0.2 + t * 0.45, 0, bend * t * 0.5]);
+        part.name = `TentacleSegment_${segment + 1}`;
       }
-      detail(parent, [0.12, 0.12, 0.18], [x + bend, y + 0.12, z - length], skinMat);
+      detail(tentacleRoot, [0.12, 0.12, 0.18], [bend, 0.12, -length], skinMat).name = 'TentacleTip';
     };
 
     switch (def.id) {
