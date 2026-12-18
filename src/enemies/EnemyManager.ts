@@ -65,6 +65,17 @@ export interface EnemyInstance {
   ragdollSampleTimer: number;
 }
 
+interface DetachedLimb {
+  mesh: THREE.Mesh;
+  vx: number;
+  vy: number;
+  vz: number;
+  spinX: number;
+  spinY: number;
+  spinZ: number;
+  life: number;
+}
+
 interface RagdollSegment {
   owner: EnemyInstance;
   object: THREE.Object3D;
@@ -712,8 +723,8 @@ export class EnemyManager {
       case 'fused':
         // Second head/neck and an extra arm mass make the conjoined anatomy legible.
         addPlate(torsoGroup, [0.38, 0.38, 0.38], [-0.42, 0.5, 0.0]);
-        addPlate(torsoGroup, [0.2, 0.18, 0.2], [-0.42, 0.27, 0.02], skinMat);
-        addPlate(torsoGroup, [0.2, 0.62, 0.22], [-0.62, -0.02, 0.02], skinMat, [0, 0, -0.4]);
+        detail(torsoGroup, [0.2, 0.18, 0.2], [-0.42, 0.27, 0.02], skinMat);
+        detail(torsoGroup, [0.2, 0.62, 0.22], [-0.62, -0.02, 0.02], skinMat, [0, 0, -0.4]);
         addSecondArm(-1, -0.12, 0.12, 0.68);
         break;
       case 'broodmother': {
