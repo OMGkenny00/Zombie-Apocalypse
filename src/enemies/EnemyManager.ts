@@ -476,10 +476,7 @@ export class EnemyManager {
           detail(torsoGroup, [0.24, 0.24, 0.24], [side * 0.62, -0.5, 0.48], eyeMat);
         }
         break;
-      case 'juggernaut_prime': {
-        const armorRoot = new THREE.Group();
-        armorRoot.name = 'JuggernautPrimeArmorAssembly';
-        torsoGroup.add(armorRoot);
+      case 'juggernaut_prime':
         leftArm.scale.set(1.8, 1.8, 1.55);
         rightArm.scale.set(1.65, 1.7, 1.45);
         detail(torsoGroup, [1.08, 0.68, 0.58], [0, 0.12, 0.02], accentMat);
@@ -488,7 +485,6 @@ export class EnemyManager {
           detail(torsoGroup, [0.44, 0.48, 0.18], [side * 0.28, -0.28, 0.29], accentMat);
         }
         break;
-      }
       case 'hollow':
         leftArm.scale.set(0.9, 1.2, 1.7);
         rightArm.scale.set(0.9, 1.2, 1.7);
@@ -798,24 +794,32 @@ export class EnemyManager {
           addTentacle(torsoGroup, side * (0.62 + Math.floor(i / 2) * 0.12), -0.34 + Math.floor(i / 2) * 0.18, -0.35, 0.95, side * 0.5);
         }
         break;
-      case 'juggernaut_prime':
-        headMesh.scale.set(0.86, 0.9, 0.86);
-        leftArm.scale.set(2.5, 2.4, 2.0);
-        rightArm.scale.set(2.5, 2.4, 2.0);
-        leftLeg.scale.set(2.2, 2.0, 1.9);
-        rightLeg.scale.set(2.2, 2.0, 1.9);
-        addPlate(torsoGroup, [1.4, 1.0, 0.8], [0, 0.05, 0.28]);
-        addPlate(torsoGroup, [0.86, 0.64, 0.66], [-0.76, 0.5, 0.02]);
-        addPlate(torsoGroup, [0.86, 0.64, 0.66], [0.76, 0.5, 0.02]);
-        addPlate(torsoGroup, [1.05, 0.22, 0.72], [0, 0.58, -0.08]);
-        addPlate(headMesh, [0.68, 0.18, 0.18], [0, 0.22, 0.26]);
-        addPlate(leftArm, [0.42, 0.38, 0.22], [0, 0.02, 0.3]);
-        addPlate(rightArm, [0.42, 0.38, 0.22], [0, 0.02, 0.3]);
-        addPlate(leftLeg, [0.32, 0.38, 0.24], [0, -0.1, 0.02]);
-        addPlate(rightLeg, [0.32, 0.38, 0.24], [0, -0.1, 0.02]);
-        addPlate(leftLeg, [0.3, 0.18, 0.28], [0, -0.36, 0.02]);
-        addPlate(rightLeg, [0.3, 0.18, 0.28], [0, -0.36, 0.02]);
+      case 'juggernaut_prime': {
+        const armorRoot = new THREE.Group();
+        armorRoot.name = 'JuggernautPrimeArmorAssembly';
+        torsoGroup.add(armorRoot);
+        leftArm.scale.set(1.8, 1.8, 1.55);
+        rightArm.scale.set(1.65, 1.7, 1.45);
+        addArmorPlate(armorRoot, [1.4, 1.0, 0.8], [0, 0.05, 0.28]);
+        addArmorPlate(armorRoot, [0.86, 0.64, 0.66], [-0.76, 0.5, 0.02]);
+        addArmorPlate(armorRoot, [0.86, 0.64, 0.66], [0.76, 0.5, 0.02]);
+        addArmorPlate(armorRoot, [1.05, 0.22, 0.72], [0, 0.58, -0.08]);
+        addArmorPlate(armorRoot, [0.42, 0.38, 0.22], [-0.42, -0.02, 0.3]);
+        addArmorPlate(armorRoot, [0.42, 0.38, 0.22], [0.42, -0.02, 0.3]);
+        addArmorPlate(armorRoot, [0.32, 0.42, 0.24], [-0.76, -0.2, 0.02]);
+        addArmorPlate(armorRoot, [0.32, 0.42, 0.24], [0.76, -0.2, 0.02]);
+        addArmorPlate(leftArm, [0.42, 0.38, 0.22], [0, 0.02, 0.3]);
+        addArmorPlate(rightArm, [0.42, 0.38, 0.22], [0, 0.02, 0.3]);
+        addArmorPlate(leftLeg, [0.32, 0.38, 0.24], [0, -0.1, 0.02]);
+        addArmorPlate(rightLeg, [0.32, 0.38, 0.24], [0, -0.1, 0.02]);
+        addArmorPlate(leftLeg, [0.3, 0.18, 0.28], [0, -0.36, 0.02]);
+        addArmorPlate(rightLeg, [0.3, 0.18, 0.28], [0, -0.36, 0.02]);
+        addArmorPlate(headMesh, [0.68, 0.18, 0.18], [0, 0.22, 0.26]);
+        detail(torsoGroup, [0.32, 0.32, 0.1], [0, 0.04, 0.48], coreMat).name = 'ChestWeakPoint';
+        detail(armorRoot, [0.16, 0.16, 0.08], [-0.76, 0.5, 0.38], coreMat).name = 'LeftShoulderCore';
+        detail(armorRoot, [0.16, 0.16, 0.08], [0.76, 0.5, 0.38], coreMat).name = 'RightShoulderCore';
         break;
+      }
       case 'hollow': {
         headMesh.scale.set(0.86, 1.12, 0.86);
         leftArm.scale.set(0.72, 1.6, 2.2);
