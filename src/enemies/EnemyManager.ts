@@ -526,7 +526,6 @@ export class EnemyManager {
         addFoot(rightLeg, 0.24, 0.34);
         break;
       case 'brute':
-        bodyModel.scale.set(1.34, 1.24, 1.22);
         headMesh.scale.set(0.78, 0.8, 0.82);
         torso.scale.set(1.28, 1.2, 1.16);
         leftArm.scale.set(1.9, 1.7, 1.55);
@@ -540,7 +539,6 @@ export class EnemyManager {
       case 'exploder':
         // Distended, faceted belly is the defining feature; green tissue and
         // crack-like strips sit on the separate torso assembly.
-        bodyModel.scale.set(1.12, 1.02, 1.12);
         addPlate(torsoGroup, [0.72, 0.72, 0.58], [0, -0.16, 0.22]);
         addPlate(torsoGroup, [0.58, 0.22, 0.62], [0, -0.34, 0.25]);
         addPlate(torsoGroup, [0.12, 0.42, 0.08], [-0.2, -0.12, 0.53], [0, 0, -0.35]);
@@ -559,14 +557,12 @@ export class EnemyManager {
         }
         break;
       case 'screamer':
-        bodyModel.scale.set(0.86, 1.04, 0.9);
         headMesh.scale.set(0.94, 1.06, 0.94);
         addPlate(headMesh, [0.12, 0.34, 0.14], [-0.25, 0.16, -0.08]);
         addPlate(headMesh, [0.12, 0.32, 0.14], [0.25, 0.16, -0.08]);
         addPlate(headMesh, [0.2, 0.26, 0.1], [0, -0.2, 0.27], [0, 0, 0.1]);
         break;
       case 'child_screamer':
-        bodyModel.scale.set(0.78, 0.78, 0.8);
         headMesh.scale.set(1.12, 1.08, 1.08);
         leftLeg.scale.set(0.82, 0.76, 0.82);
         rightLeg.scale.set(0.82, 0.76, 0.82);
@@ -595,13 +591,11 @@ export class EnemyManager {
         addFoot(rightLeg, 0.34, 0.5);
         break;
       case 'disruptor':
-        bodyModel.scale.set(0.9, 1.04, 0.88);
         for (let i = 0; i < 5; i++) addSpike(torsoGroup, (i - 2) * 0.13, 0.24 + (i % 2) * 0.1, -0.26, 0.12);
         addPlate(headMesh, [0.08, 0.42, 0.08], [-0.23, 0.08, 0.22]);
         addPlate(headMesh, [0.08, 0.42, 0.08], [0.23, 0.08, 0.22]);
         break;
       case 'juggernaut':
-        bodyModel.scale.set(1.42, 1.28, 1.3);
         headMesh.scale.set(0.76, 0.78, 0.76);
         leftArm.scale.set(2.1, 2.0, 1.8);
         rightArm.scale.set(2.1, 2.0, 1.8);
@@ -614,7 +608,6 @@ export class EnemyManager {
         addPlate(rightArm, [0.28, 0.26, 0.28], [0, 0, 0.36]);
         break;
       case 'crusher':
-        bodyModel.scale.set(1.48, 1.34, 1.4);
         headMesh.scale.set(0.72, 0.76, 0.72);
         leftArm.scale.set(2.3, 2.4, 1.9);
         rightArm.scale.set(2.3, 2.4, 1.9);
@@ -623,7 +616,6 @@ export class EnemyManager {
         addPlate(torsoGroup, [1.08, 0.64, 0.6], [0, 0.08, 0.05]);
         break;
       case 'shielded':
-        bodyModel.scale.set(1.28, 1.12, 1.18);
         // Raised, thick riot shield with separate rim and horizontal braces.
         addPlate(torsoGroup, [0.78, 1.02, 0.18], [0, -0.02, 0.48]);
         addPlate(torsoGroup, [0.9, 0.08, 0.22], [0, 0.48, 0.48]);
@@ -632,7 +624,6 @@ export class EnemyManager {
         addPlate(torsoGroup, [0.08, 0.94, 0.22], [0.4, -0.02, 0.48]);
         break;
       case 'mutant':
-        bodyModel.scale.set(1.18, 1.12, 1.16);
         for (let i = 0; i < 7; i++) addSpike(torsoGroup, (i - 3) * 0.12, 0.3 + (i % 2) * 0.12, -0.25, 0.16);
         addPlate(torsoGroup, [0.22, 0.4, 0.2], [-0.36, 0.0, 0.2]);
         addPlate(torsoGroup, [0.22, 0.4, 0.2], [0.36, -0.12, 0.2]);
@@ -654,7 +645,6 @@ export class EnemyManager {
         }
         break;
       case 'fused':
-        bodyModel.scale.set(1.3, 1.05, 1.2);
         // Second head/neck and an extra arm mass make the conjoined anatomy legible.
         addPlate(torsoGroup, [0.38, 0.38, 0.38], [-0.42, 0.5, 0.0]);
         addPlate(torsoGroup, [0.2, 0.18, 0.2], [-0.42, 0.27, 0.02], skinMat);
@@ -662,7 +652,6 @@ export class EnemyManager {
         addSecondArm(-1, -0.12, 0.12, 0.68);
         break;
       case 'broodmother':
-        bodyModel.scale.set(1.2, 1.02, 1.16);
         addPlate(torsoGroup, [0.78, 0.88, 0.72], [0, -0.36, 0.24]);
         addPlate(torsoGroup, [0.56, 0.5, 0.5], [0, -0.38, 0.5]);
         for (const side of [-1, 1]) {
@@ -671,7 +660,6 @@ export class EnemyManager {
         addHair(headMesh, 0.64, 0.28);
         break;
       case 'darkling':
-        bodyModel.scale.set(0.94, 1.02, 0.9);
         // Red rim and glossy black eye centres are separate high-contrast layers.
         addPlate(headMesh, [0.26, 0.22, 0.08], [-0.13, 0.04, 0.29]);
         addPlate(headMesh, [0.26, 0.22, 0.08], [0.13, 0.04, 0.29]);
@@ -680,7 +668,6 @@ export class EnemyManager {
         for (let i = 0; i < 4; i++) addSpike(torsoGroup, (i - 1.5) * 0.16, 0.28, -0.24, 0.1);
         break;
       case 'tentacle_mutant':
-        bodyModel.scale.set(1.16, 1.08, 1.12);
         for (let i = 0; i < 5; i++) {
           const side = i % 2 === 0 ? -1 : 1;
           addTentacle(torsoGroup, side * (0.22 + Math.floor(i / 2) * 0.08), 0.3 - Math.floor(i / 2) * 0.16, -0.22, 1.15 + (i % 3) * 0.2, side * 0.42);
@@ -718,7 +705,6 @@ export class EnemyManager {
         addPlate(rightArm, [0.28, 0.2, 0.32], [0, -0.04, 0.38]);
         break;
       case 'abomination':
-        bodyModel.scale.set(2.1, 1.95, 1.8);
         headMesh.scale.set(1.2, 1.16, 1.16);
         leftArm.scale.set(2.5, 2.4, 2.1);
         rightArm.scale.set(2.5, 2.4, 2.1);
@@ -731,7 +717,6 @@ export class EnemyManager {
         for (let i = 0; i < 8; i++) addSpike(torsoGroup, (i - 3.5) * 0.18, 0.42 + (i % 2) * 0.16, -0.3, 0.22);
         break;
       case 'butcher':
-        bodyModel.scale.set(1.95, 1.8, 1.75);
         headMesh.scale.set(0.9, 0.9, 0.9);
         rightArm.scale.set(2.2, 2.2, 1.8);
         // Huge cleaver assembly on the right arm; separate rectangular blade,
@@ -743,7 +728,6 @@ export class EnemyManager {
         addPlate(torsoGroup, [0.9, 0.72, 0.12], [0, 0.04, 0.25]);
         break;
       case 'nest_mother':
-        bodyModel.scale.set(2.1, 1.45, 2.0);
         leftLeg.scale.set(1.1, 0.65, 1.2);
         rightLeg.scale.set(1.1, 0.65, 1.2);
         addPlate(torsoGroup, [1.5, 0.9, 1.3], [0, -0.72, -0.18]);
@@ -754,7 +738,6 @@ export class EnemyManager {
         }
         break;
       case 'juggernaut_prime':
-        bodyModel.scale.set(2.45, 2.2, 2.2);
         headMesh.scale.set(0.86, 0.9, 0.86);
         leftArm.scale.set(2.5, 2.4, 2.0);
         rightArm.scale.set(2.5, 2.4, 2.0);
@@ -767,7 +750,6 @@ export class EnemyManager {
         addPlate(headMesh, [0.68, 0.18, 0.18], [0, 0.22, 0.26]);
         break;
       case 'hollow':
-        bodyModel.scale.set(1.48, 1.82, 1.35);
         headMesh.scale.set(0.86, 1.12, 0.86);
         leftArm.scale.set(0.72, 1.6, 2.2);
         rightArm.scale.set(0.72, 1.6, 2.2);
@@ -781,7 +763,7 @@ export class EnemyManager {
         break;
     }
 
-    bodyModel.scale.multiply(new THREE.Vector3(def.widthScale, def.heightScale, def.widthScale));
+    bodyModel.scale.set(def.widthScale, def.heightScale, def.widthScale);
     root.position.set(x, 0, z);
     this.group.add(root);
 
