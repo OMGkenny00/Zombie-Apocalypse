@@ -153,7 +153,7 @@ export class EnemyManager {
       color: def.accentColor,
       roughness: ['brute', 'juggernaut', 'crusher', 'shielded', 'juggernaut_prime', 'butcher'].includes(def.id) ? 0.35 : 0.5,
       metalness: ['brute', 'juggernaut', 'crusher', 'shielded', 'juggernaut_prime', 'butcher'].includes(def.id) ? 0.72 : 0.15,
-      emissive: def.id === 'exploder' ? '#f59e0b'
+      emissive: def.id === 'exploder' ? '#7d9b1b'
         : def.id === 'disruptor' ? '#9333ea'
           : def.id === 'darkling' ? '#991b1b'
             : def.id === 'toxic' ? '#65a30d'
@@ -570,9 +570,9 @@ export class EnemyManager {
         rightArm.scale.set(1.9, 1.7, 1.55);
         leftLeg.scale.set(1.5, 1.28, 1.3);
         rightLeg.scale.set(1.5, 1.28, 1.3);
-        addPlate(torsoGroup, [0.42, 0.38, 0.44], [-0.55, 0.22, 0.02]);
-        addPlate(torsoGroup, [0.42, 0.38, 0.44], [0.55, 0.22, 0.02]);
-        addPlate(torsoGroup, [0.96, 0.42, 0.12], [0, 0.12, 0.25]);
+        detail(torsoGroup, [0.42, 0.38, 0.44], [-0.55, 0.22, 0.02], skinMat);
+        detail(torsoGroup, [0.42, 0.38, 0.44], [0.55, 0.22, 0.02], skinMat);
+        detail(torsoGroup, [0.96, 0.42, 0.12], [0, 0.12, 0.25], torsoMat);
         break;
       case 'exploder':
         // Distended, faceted belly is the defining feature; green tissue and
