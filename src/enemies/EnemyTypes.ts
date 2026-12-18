@@ -1,9 +1,11 @@
 import enemiesRaw from '../data/enemies.json';
 
+export type EnemyCategory = 'basic' | 'heavy' | 'special' | 'environmental' | 'boss';
+
 export interface EnemyDefinition {
-  id: 'walker' | 'runner' | 'brute' | 'exploder';
+  id: string;
   name: string;
-  category: 'basic' | 'heavy' | 'special';
+  category: EnemyCategory;
   maxHealth: number;
   speed: number;
   damage: number;
@@ -25,10 +27,11 @@ export interface EnemyDefinition {
   explosionRadius: number;
   explosionDamage: number;
   unlockWave: number;
+  behaviorSummary?: string;
 }
 
 export const ENEMY_DEFINITIONS: EnemyDefinition[] = enemiesRaw as EnemyDefinition[];
 
 export function getEnemyDefinition(id: string): EnemyDefinition {
-  return ENEMY_DEFINITIONS.find((e) => e.id === id) ?? ENEMY_DEFINITIONS[0];
+  return ENEMY_DEFINITIONS.find((enemy) => enemy.id === id) ?? ENEMY_DEFINITIONS[0];
 }
