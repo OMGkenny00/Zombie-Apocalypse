@@ -18,6 +18,9 @@ export interface EnemyInstance {
   headMesh: THREE.Mesh;
   torsoMat: THREE.MeshStandardMaterial;
   skinMat: THREE.MeshStandardMaterial;
+  accentMat: THREE.MeshStandardMaterial;
+  eyeMat: THREE.Material;
+  shadowMat: THREE.Material;
   x: number;
   z: number;
   vx: number;
@@ -91,6 +94,7 @@ export class EnemyManager {
   private torsoGeo = new THREE.BoxGeometry(0.6, 0.66, 0.36);
   private headGeo = new THREE.BoxGeometry(0.5, 0.5, 0.5);
   private eyeGeo = new THREE.BoxGeometry(0.1, 0.08, 0.06);
+  private detailBoxGeo = new THREE.BoxGeometry(1, 1, 1);
   private shadowGeo = new THREE.CircleGeometry(0.5, 14);
 
   constructor(
@@ -135,12 +139,16 @@ export class EnemyManager {
     });
     const accentMat = new THREE.MeshStandardMaterial({
       color: def.accentColor,
-      roughness: def.id === 'brute' ? 0.35 : 0.5,
-      metalness: def.id === 'brute' ? 0.75 : 0.15,
-      emissive: def.id === 'exploder' ? '#f59e0b' : '#000000',
-      emissiveIntensity: def.id === 'exploder' ? 1.1 : 0,
+      roughness: ['brute', 'juggernaut', 'crusher', 'shielded', 'juggernaut_prime', 'butcher'].includes(def.id) ? 0.35 : 0.5,
+      metalness: ['brute', 'juggernaut', 'crusher', 'shielded', 'juggernaut_prime', 'butcher'].includes(def.id) ? 0.72 : 0.15,
+      emissive: def.id === 'exploder' ? '#f59e0b'
+        : def.id === 'disruptor' ? '#9333ea'
+          : def.id === 'darkling' ? '#991b1b'
+            : def.id === 'toxic' ? '#65a30d'
+              : def.id === 'burned' ? '#f97316' : '#000000',
+      emissiveIntensity: ['exploder', 'disruptor', 'darkling', 'toxic', 'burned'].includes(def.id) ? 0.85 : 0,
     });
-    const eyeMat = new THREE.MeshBasicMaterial({ color: def.eyeColor });
+    const eyeMat = new THREE.MeshBasicMaterial({ color: def.id === 'darkling' ? '#020202' : def.eyeColor });
     const shadowMat = new THREE.MeshBasicMaterial({
       color: 0x000000,
       transparent: true,
@@ -210,6 +218,211 @@ export class EnemyManager {
     rightArm.castShadow = true;
     bodyModel.add(leftArm, rightArm);
 
+    // Shared block-detail builder: all special silhouettes stay in the same
+    // low-poly visual language and accessories follow their parent ragdoll part.
+    const detail = (
+      parent: THREE.Object3D,
+      size: [number, number, number],
+      position: [number, number, number],
+      material: THREE.Material = accentMat,
+      rotation: [number, number, number] = [0, 0, 0],
+    ): THREE.Mesh => {
+      const mesh = new THREE.Mesh(this.detailBoxGeo, material);
+      mesh.scale.set(size[0], size[1], size[2]);
+      mesh.position.set(position[0], position[1], position[2]);
+      mesh.rotation.set(rotation[0], rotation[1], rotation[2]);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+      return mesh;
+    };
+
+    const addHair = (parent: THREE.Object3D, width: number, height: number): void => {
+      detail(parent, [width, height, 0.18], [0, 0.2, -0.08], torsoMat);
+      detail(parent, [0.12, height * 0.75, 0.18], [-width * 0.38, 0.1, 0.02], torsoMat);
+      detail(parent, [0.12, height * 0.65, 0.18], [width * 0.38, 0.08, 0.02], torsoMat);
+    };
+
+    const addClaws = (arm: THREE.Mesh, material: THREE.Material): void => {
+      for (let finger = 0; finger < 3; finger++) {
+        detail(arm, [0.07, 0.08, 0.22], [-0.11 + finger * 0.11, -0.02, 0.34], material);
+      }
+    };
+
+    // Shared anatomical base, with class-specific block parts attached to the
+    // torso/head/limb segments so they remain attached when the common ragdoll starts.
+    switch (def.id) {
+      case 'spitter':
+        detail(torsoGroup, [0.34, 0.42, 0.3], [0, -0.14, 0.26], accentMat);
+        detail(torsoGroup, [0.14, 0.14, 0.14], [-0.25, 0.1, 0.2], accentMat);
+        detail(torsoGroup, [0.14, 0.14, 0.14], [0.25, 0.1, 0.2], accentMat);
+        detail(headMesh, [0.22, 0.14, 0.16], [0, -0.12, 0.26], accentMat);
+        break;
+      case 'screamer':
+        addHair(headMesh, 0.52, 0.24);
+        detail(headMesh, [0.16, 0.22, 0.08], [0, -0.16, 0.27], accentMat);
+        break;
+      case 'child_screamer':
+        headMesh.scale.set(0.82, 0.82, 0.82);
+        addHair(headMesh, 0.54, 0.28);
+        detail(headMesh, [0.15, 0.18, 0.08], [0, -0.16, 0.26], accentMat);
+        detail(torsoGroup, [0.2, 0.26, 0.12], [-0.34, -0.18, 0.2], accentMat);
+        break;
+      case 'lurker':
+        leftArm.scale.set(1.08, 1.0, 1.28);
+        rightArm.scale.set(1.08, 1.0, 1.28);
+        leftArm.position.y -= 0.22;
+        rightArm.position.y -= 0.22;
+        headMesh.rotation.x = 0.2;
+        torsoGroup.rotation.x = -0.12;
+        break;
+      case 'leaper':
+        leftLeg.scale.set(1.12, 1.3, 1.18);
+        rightLeg.scale.set(1.12, 1.3, 1.18);
+        detail(leftLeg, [0.28, 0.14, 0.42], [0, -0.22, 0.13], accentMat);
+        detail(rightLeg, [0.28, 0.14, 0.42], [0, -0.22, 0.13], accentMat);
+        break;
+      case 'disruptor':
+        detail(torsoGroup, [0.12, 0.48, 0.12], [-0.27, 0.02, 0.2], accentMat);
+        detail(torsoGroup, [0.12, 0.48, 0.12], [0.27, 0.02, 0.2], accentMat);
+        detail(headMesh, [0.06, 0.34, 0.08], [-0.2, 0, 0.25], accentMat);
+        detail(headMesh, [0.06, 0.34, 0.08], [0.2, 0, 0.25], accentMat);
+        break;
+      case 'juggernaut':
+        leftArm.scale.set(1.5, 1.55, 1.2);
+        rightArm.scale.set(1.5, 1.55, 1.2);
+        detail(torsoGroup, [0.92, 0.5, 0.52], [0, 0.16, 0.02], accentMat);
+        detail(torsoGroup, [0.42, 0.38, 0.42], [-0.48, 0.28, 0], accentMat);
+        detail(torsoGroup, [0.42, 0.38, 0.42], [0.48, 0.28, 0], accentMat);
+        break;
+      case 'crusher':
+        leftArm.scale.set(1.8, 1.75, 1.35);
+        rightArm.scale.set(1.8, 1.75, 1.35);
+        detail(leftArm, [0.28, 0.28, 0.36], [0, 0, 0.1], accentMat);
+        detail(rightArm, [0.28, 0.28, 0.36], [0, 0, 0.1], accentMat);
+        detail(torsoGroup, [0.88, 0.45, 0.44], [0, 0.08, 0.03], accentMat);
+        break;
+      case 'shielded':
+        detail(torsoGroup, [0.82, 0.94, 0.16], [0, -0.02, 0.34], accentMat);
+        detail(torsoGroup, [0.92, 0.12, 0.2], [0, 0.48, 0.34], accentMat);
+        break;
+      case 'mutant':
+        for (const side of [-1, 1]) {
+          detail(torsoGroup, [0.16, 0.52, 0.18], [side * 0.38, 0.26, -0.12], accentMat, [0, 0, side * -0.38]);
+          detail(torsoGroup, [0.13, 0.34, 0.16], [side * 0.28, -0.02, -0.25], accentMat, [side * 0.35, 0, 0]);
+        }
+        break;
+      case 'blind':
+        detail(headMesh, [0.54, 0.14, 0.18], [0, 0.06, 0.25], accentMat);
+        detail(headMesh, [0.18, 0.08, 0.08], [0, -0.12, 0.28], torsoMat);
+        break;
+      case 'climber':
+        leftArm.scale.set(1.0, 1.0, 1.32);
+        rightArm.scale.set(1.0, 1.0, 1.32);
+        addClaws(leftArm, accentMat);
+        addClaws(rightArm, accentMat);
+        detail(leftLeg, [0.26, 0.16, 0.22], [0, -0.12, 0.1], accentMat);
+        detail(rightLeg, [0.26, 0.16, 0.22], [0, -0.12, 0.1], accentMat);
+        break;
+      case 'fused':
+        detail(torsoGroup, [0.42, 0.42, 0.42], [-0.42, 0.44, -0.02], skinMat);
+        detail(torsoGroup, [0.12, 0.1, 0.08], [-0.52, 0.44, 0.21], eyeMat);
+        detail(torsoGroup, [0.12, 0.1, 0.08], [-0.32, 0.44, 0.21], eyeMat);
+        detail(torsoGroup, [0.16, 0.18, 0.5], [-0.56, 0.02, 0.25], skinMat, [0, 0, -0.1]);
+        break;
+      case 'broodmother':
+        detail(torsoGroup, [0.64, 0.72, 0.6], [0, -0.28, 0.16], accentMat);
+        addHair(headMesh, 0.56, 0.2);
+        break;
+      case 'darkling': {
+        detail(headMesh, [0.23, 0.2, 0.07], [-0.12, 0.04, 0.285], accentMat);
+        detail(headMesh, [0.23, 0.2, 0.07], [0.12, 0.04, 0.285], accentMat);
+        detail(headMesh, [0.1, 0.09, 0.05], [-0.12, 0.04, 0.33], eyeMat);
+        detail(headMesh, [0.1, 0.09, 0.05], [0.12, 0.04, 0.33], eyeMat);
+        break;
+      }
+      case 'tentacle_mutant':
+        for (let tentacle = 0; tentacle < 4; tentacle++) {
+          const side = tentacle % 2 === 0 ? -1 : 1;
+          const row = Math.floor(tentacle / 2);
+          const x = side * (0.24 + row * 0.08);
+          const baseY = 0.28 - row * 0.2;
+          detail(torsoGroup, [0.18, 0.18, 0.22], [x, baseY, -0.24], accentMat);
+          detail(torsoGroup, [0.16, 0.16, 0.72], [x + side * 0.16, baseY + 0.14, -0.58], accentMat, [0.35, 0, side * -0.24]);
+          detail(torsoGroup, [0.14, 0.14, 0.42], [x + side * 0.24, baseY + 0.34, -0.96], accentMat, [0.45, 0, side * -0.35]);
+        }
+        break;
+      case 'drowned':
+        for (let side = -1; side <= 1; side += 2) {
+          detail(torsoGroup, [0.12, 0.38, 0.16], [side * 0.22, 0.25, -0.22], accentMat, [0, 0, side * -0.2]);
+          detail(leftArm, [0.08, 0.24, 0.18], [side * -0.06, 0.08, 0.02], accentMat);
+        }
+        break;
+      case 'burned':
+        detail(torsoGroup, [0.48, 0.12, 0.4], [0.08, 0.2, 0.2], accentMat);
+        detail(leftArm, [0.12, 0.18, 0.24], [0.02, 0.02, 0.02], accentMat);
+        detail(rightArm, [0.12, 0.18, 0.24], [-0.02, -0.03, 0.02], accentMat);
+        break;
+      case 'frostbitten':
+        for (const side of [-1, 1]) {
+          detail(torsoGroup, [0.12, 0.44, 0.14], [side * 0.32, 0.32, -0.05], accentMat, [0, 0, side * -0.3]);
+          detail(torsoGroup, [0.12, 0.3, 0.12], [side * 0.16, 0.42, -0.2], accentMat, [0.3, 0, side * 0.24]);
+        }
+        break;
+      case 'toxic':
+        detail(torsoGroup, [0.46, 0.5, 0.42], [0.02, 0.06, 0.22], accentMat);
+        detail(torsoGroup, [0.14, 0.32, 0.14], [-0.36, -0.06, -0.04], accentMat);
+        detail(torsoGroup, [0.14, 0.32, 0.14], [0.36, -0.06, -0.04], accentMat);
+        break;
+      case 'excavated':
+        for (let stone = 0; stone < 4; stone++) {
+          const side = stone % 2 === 0 ? -1 : 1;
+          detail(torsoGroup, [0.18, 0.16, 0.16], [side * (0.18 + Math.floor(stone / 2) * 0.18), 0.26 - Math.floor(stone / 2) * 0.18, -0.22], accentMat);
+        }
+        detail(leftArm, [0.32, 0.18, 0.22], [0, -0.02, 0.16], accentMat);
+        break;
+      case 'abomination':
+        detail(torsoGroup, [0.82, 0.38, 0.34], [0, 0.34, -0.06], accentMat);
+        for (const side of [-1, 1]) {
+          detail(torsoGroup, [0.24, 0.18, 0.48], [side * 0.6, 0.18, -0.02], skinMat, [0, 0, side * 0.22]);
+          detail(torsoGroup, [0.2, 0.16, 0.42], [side * 0.76, 0.06, 0.18], skinMat, [0.2, 0, side * 0.35]);
+        }
+        break;
+      case 'butcher':
+        rightArm.scale.set(1.5, 1.5, 1.3);
+        detail(rightArm, [0.28, 0.24, 0.42], [0, -0.02, 0.16], accentMat);
+        detail(rightArm, [0.72, 0.12, 0.24], [0, 0.02, 0.5], accentMat, [0, 0, -0.04]);
+        detail(rightArm, [0.16, 0.72, 0.2], [0, -0.36, 0.55], accentMat, [0, 0, -0.08]);
+        break;
+      case 'nest_mother':
+        detail(torsoGroup, [1.28, 0.66, 1.08], [0, -0.72, -0.1], accentMat);
+        for (const side of [-1, 1]) {
+          detail(torsoGroup, [0.34, 0.32, 0.32], [side * 0.62, -0.5, 0.3], accentMat);
+          detail(torsoGroup, [0.24, 0.24, 0.24], [side * 0.62, -0.5, 0.48], eyeMat);
+        }
+        break;
+      case 'juggernaut_prime':
+        leftArm.scale.set(1.8, 1.8, 1.55);
+        rightArm.scale.set(1.65, 1.7, 1.45);
+        detail(torsoGroup, [1.08, 0.68, 0.58], [0, 0.12, 0.02], accentMat);
+        for (const side of [-1, 1]) {
+          detail(torsoGroup, [0.5, 0.42, 0.5], [side * 0.56, 0.34, 0], accentMat);
+          detail(torsoGroup, [0.44, 0.48, 0.18], [side * 0.28, -0.28, 0.29], accentMat);
+        }
+        break;
+      case 'hollow':
+        leftArm.scale.set(0.9, 1.2, 1.7);
+        rightArm.scale.set(0.9, 1.2, 1.7);
+        leftLeg.scale.set(0.82, 1.75, 0.92);
+        rightLeg.scale.set(0.82, 1.75, 0.92);
+        detail(headMesh, [0.16, 0.46, 0.2], [0, -0.2, 0.24], accentMat);
+        addClaws(leftArm, accentMat);
+        addClaws(rightArm, accentMat);
+        break;
+      default:
+        break;
+    }
+
     bodyModel.scale.set(def.widthScale, def.heightScale, def.widthScale);
     root.position.set(x, 0, z);
     this.group.add(root);
@@ -228,6 +441,9 @@ export class EnemyManager {
       headMesh,
       torsoMat,
       skinMat,
+      accentMat,
+      eyeMat,
+      shadowMat,
       x,
       z,
       vx: 0,
@@ -415,7 +631,7 @@ export class EnemyManager {
 
     const canCrawl =
       canBecomeCrawler &&
-      enemy.def.category === 'basic' &&
+      ['basic', 'environmental'].includes(enemy.def.category) &&
       enemy.def.widthScale <= 1.05;
 
     const candidates: Array<{
@@ -1203,6 +1419,9 @@ export class EnemyManager {
     this.group.remove(e.group);
     e.skinMat.dispose();
     e.torsoMat.dispose();
+    e.accentMat.dispose();
+    e.eyeMat.dispose();
+    e.shadowMat.dispose();
     this.enemies.splice(index, 1);
   }
 
