@@ -16,6 +16,7 @@ export interface EnemyInstance {
   leftArm: THREE.Mesh;
   rightArm: THREE.Mesh;
   headMesh: THREE.Mesh;
+  jawMesh: THREE.Mesh;
   torsoMat: THREE.MeshStandardMaterial;
   pantsMat: THREE.MeshStandardMaterial;
   armorMat: THREE.MeshStandardMaterial;
@@ -183,6 +184,7 @@ export class EnemyManager {
 
     // Legs
     const leftLeg = new THREE.Mesh(this.legGeo, pantsMat);
+    leftLeg.name = 'LeftLeg';
     leftLeg.position.set(-0.15, 0.48, 0);
     leftLeg.castShadow = true;
     const rightLeg = new THREE.Mesh(this.legGeo, torsoMat);
@@ -192,8 +194,10 @@ export class EnemyManager {
 
     // Torso and class-specific chest pieces share a single rigid core for ragdolling.
     const torsoGroup = new THREE.Group();
+    torsoGroup.name = 'TorsoCore';
     torsoGroup.position.y = 1.18;
     const torso = new THREE.Mesh(this.torsoGeo, torsoMat);
+    torso.name = 'TorsoBlock';
     torso.position.y = 0;
     torso.castShadow = true;
     torso.receiveShadow = true;
@@ -203,6 +207,7 @@ export class EnemyManager {
 
     // Head + glowing eyes
     const headMesh = new THREE.Mesh(this.headGeo, skinMat);
+    headMesh.name = 'HeadBlock';
     headMesh.position.set(0, 2.02, 0);
     headMesh.castShadow = true;
     const eyeL = new THREE.Mesh(this.eyeGeo, eyeMat);
@@ -214,9 +219,11 @@ export class EnemyManager {
 
     // Outstretched zombie arms
     const leftArm = new THREE.Mesh(this.armGeo, skinMat);
+    leftArm.name = 'LeftArm';
     leftArm.position.set(-0.39, 1.48, 0.28);
     leftArm.castShadow = true;
     const rightArm = new THREE.Mesh(this.armGeo, skinMat);
+    rightArm.name = 'RightArm';
     rightArm.position.set(0.39, 1.48, 0.28);
     rightArm.castShadow = true;
     bodyModel.add(leftArm, rightArm);
@@ -848,6 +855,7 @@ export class EnemyManager {
       leftArm,
       rightArm,
       headMesh,
+      jawMesh: jaw,
       torsoMat,
       pantsMat,
       armorMat,
