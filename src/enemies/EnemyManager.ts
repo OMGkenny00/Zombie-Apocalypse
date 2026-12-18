@@ -16,7 +16,12 @@ export interface EnemyInstance {
   leftArm: THREE.Mesh;
   rightArm: THREE.Mesh;
   headMesh: THREE.Mesh;
+  jawMesh: THREE.Mesh;
   torsoMat: THREE.MeshStandardMaterial;
+  pantsMat: THREE.MeshStandardMaterial;
+  armorMat: THREE.MeshStandardMaterial;
+  boneMat: THREE.MeshStandardMaterial;
+  coreMat: THREE.MeshStandardMaterial;
   skinMat: THREE.MeshStandardMaterial;
   accentMat: THREE.MeshStandardMaterial;
   eyeMat: THREE.Material;
@@ -60,6 +65,17 @@ export interface EnemyInstance {
   ragdollSampleTimer: number;
 }
 
+interface DetachedLimb {
+  mesh: THREE.Mesh;
+  vx: number;
+  vy: number;
+  vz: number;
+  spinX: number;
+  spinY: number;
+  spinZ: number;
+  life: number;
+}
+
 interface RagdollSegment {
   owner: EnemyInstance;
   object: THREE.Object3D;
@@ -89,10 +105,10 @@ export class EnemyManager {
   private nextUid = 1;
 
   // Shared base geometries for performance
-  private legGeo = new THREE.BoxGeometry(0.22, 0.56, 0.24);
-  private armGeo = new THREE.BoxGeometry(0.18, 0.18, 0.58);
-  private torsoGeo = new THREE.BoxGeometry(0.6, 0.66, 0.36);
-  private headGeo = new THREE.BoxGeometry(0.5, 0.5, 0.5);
+  private legGeo = new THREE.BoxGeometry(0.24, 0.78, 0.28);
+  private armGeo = new THREE.BoxGeometry(0.2, 0.22, 0.78);
+  private torsoGeo = new THREE.BoxGeometry(0.62, 0.86, 0.4);
+  private headGeo = new THREE.BoxGeometry(0.44, 0.44, 0.44);
   private eyeGeo = new THREE.BoxGeometry(0.1, 0.08, 0.06);
   private detailBoxGeo = new THREE.BoxGeometry(1, 1, 1);
   private shadowGeo = new THREE.CircleGeometry(0.5, 14);
@@ -123,8 +139,8 @@ export class EnemyManager {
     // Apply yaw after the prone rotation so crawlers still face the player.
     bodyPivot.rotation.order = 'YXZ';
     const bodyModel = new THREE.Group();
-    bodyPivot.position.y = 0.92 * def.heightScale;
-    bodyModel.position.y = -0.92 * def.heightScale;
+    bodyPivot.position.y = 1.18 * def.heightScale;
+    bodyModel.position.y = -1.18 * def.heightScale;
     bodyPivot.add(bodyModel);
 
     const skinMat = new THREE.MeshStandardMaterial({
@@ -137,11 +153,33 @@ export class EnemyManager {
       roughness: 0.88,
       metalness: 0.08,
     });
+    const pantsMat = new THREE.MeshStandardMaterial({
+      color: def.pantsColor,
+      roughness: 0.9,
+      metalness: 0.02,
+    });
+    const armorMat = new THREE.MeshStandardMaterial({
+      color: def.id === 'juggernaut_prime' ? '#68676a' : '#55585b',
+      roughness: 0.48,
+      metalness: 0.68,
+    });
+    const boneMat = new THREE.MeshStandardMaterial({
+      color: '#d8cdb6',
+      roughness: 0.88,
+      metalness: 0.01,
+    });
+    const coreMat = new THREE.MeshStandardMaterial({
+      color: '#ff4b54',
+      emissive: '#d71935',
+      emissiveIntensity: 1.35,
+      roughness: 0.32,
+      metalness: 0.08,
+    });
     const accentMat = new THREE.MeshStandardMaterial({
       color: def.accentColor,
       roughness: ['brute', 'juggernaut', 'crusher', 'shielded', 'juggernaut_prime', 'butcher'].includes(def.id) ? 0.35 : 0.5,
       metalness: ['brute', 'juggernaut', 'crusher', 'shielded', 'juggernaut_prime', 'butcher'].includes(def.id) ? 0.72 : 0.15,
-      emissive: def.id === 'exploder' ? '#f59e0b'
+      emissive: def.id === 'exploder' ? '#7d9b1b'
         : def.id === 'disruptor' ? '#9333ea'
           : def.id === 'darkling' ? '#991b1b'
             : def.id === 'toxic' ? '#65a30d'
@@ -164,43 +202,32 @@ export class EnemyManager {
     root.add(bodyPivot);
 
     // Legs
-    const leftLeg = new THREE.Mesh(this.legGeo, torsoMat);
-    leftLeg.position.set(-0.15, 0.32, 0);
+    const leftLeg = new THREE.Mesh(this.legGeo, pantsMat);
+    leftLeg.name = 'LeftLeg';
+    leftLeg.position.set(-0.15, 0.48, 0);
     leftLeg.castShadow = true;
     const rightLeg = new THREE.Mesh(this.legGeo, torsoMat);
-    rightLeg.position.set(0.15, 0.32, 0);
+    rightLeg.position.set(0.15, 0.48, 0);
     rightLeg.castShadow = true;
     bodyModel.add(leftLeg, rightLeg);
 
     // Torso and class-specific chest pieces share a single rigid core for ragdolling.
     const torsoGroup = new THREE.Group();
-    torsoGroup.position.y = 0.92;
+    torsoGroup.name = 'TorsoCore';
+    torsoGroup.position.y = 1.18;
     const torso = new THREE.Mesh(this.torsoGeo, torsoMat);
+    torso.name = 'TorsoBlock';
     torso.position.y = 0;
     torso.castShadow = true;
     torso.receiveShadow = true;
     torsoGroup.add(torso);
 
-    // Distinct silhouette details per zombie class
-    if (def.id === 'brute') {
-      const armor = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.44, 0.44), accentMat);
-      armor.position.set(0, 0.08, 0);
-      armor.castShadow = true;
-      const shoulderL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.32), accentMat);
-      shoulderL.position.set(-0.46, 0.24, 0);
-      const shoulderR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.32), accentMat);
-      shoulderR.position.set(0.46, 0.24, 0);
-      torsoGroup.add(armor, shoulderL, shoulderR);
-    } else if (def.id === 'exploder') {
-      const core = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.5, 0.48), accentMat);
-      core.position.set(0, 0.03, 0.04);
-      torsoGroup.add(core);
-    }
     bodyModel.add(torsoGroup);
 
     // Head + glowing eyes
     const headMesh = new THREE.Mesh(this.headGeo, skinMat);
-    headMesh.position.set(0, 1.5, 0);
+    headMesh.name = 'HeadBlock';
+    headMesh.position.set(0, 2.02, 0);
     headMesh.castShadow = true;
     const eyeL = new THREE.Mesh(this.eyeGeo, eyeMat);
     eyeL.position.set(-0.12, 0.04, 0.24);
@@ -211,10 +238,12 @@ export class EnemyManager {
 
     // Outstretched zombie arms
     const leftArm = new THREE.Mesh(this.armGeo, skinMat);
-    leftArm.position.set(-0.39, 1.06, 0.28);
+    leftArm.name = 'LeftArm';
+    leftArm.position.set(-0.39, 1.48, 0.28);
     leftArm.castShadow = true;
     const rightArm = new THREE.Mesh(this.armGeo, skinMat);
-    rightArm.position.set(0.39, 1.06, 0.28);
+    rightArm.name = 'RightArm';
+    rightArm.position.set(0.39, 1.48, 0.28);
     rightArm.castShadow = true;
     bodyModel.add(leftArm, rightArm);
 
@@ -244,10 +273,67 @@ export class EnemyManager {
     };
 
     const addClaws = (arm: THREE.Mesh, material: THREE.Material): void => {
-      for (let finger = 0; finger < 3; finger++) {
-        detail(arm, [0.07, 0.08, 0.22], [-0.11 + finger * 0.11, -0.02, 0.34], material);
+      for (let finger = 0; finger < 4; finger++) {
+        detail(arm, [0.055, 0.075, 0.2], [-0.12 + finger * 0.08, -0.035, 0.35], material);
+      }
+      detail(arm, [0.08, 0.075, 0.16], [0.19, -0.015, 0.28], material, [0, 0, -0.45]);
+    };
+
+    const addFoot = (leg: THREE.Mesh, width = 0.3, length = 0.42): void => {
+      detail(leg, [width, 0.2, length], [0, -0.48, 0.14], pantsMat);
+      detail(leg, [width * 0.94, 0.08, length * 0.48], [0, -0.56, 0.2], accentMat);
+    };
+
+    const addRaggedHem = (parent: THREE.Object3D, y: number, width: number): void => {
+      for (let i = 0; i < 5; i++) {
+        const x = (i - 2) * width * 0.19;
+        detail(parent, [width * 0.16, 0.22 + (i % 2) * 0.12, 0.08], [x, y - (i % 2) * 0.06, 0.21], torsoMat, [0, 0, (i % 2 ? 1 : -1) * 0.12]);
       }
     };
+
+    // All models share a readable, modular humanoid construction. The existing
+    // ragdoll anchors remain the primary six segments; child meshes follow the
+    // parent segment until the per-part physics pass adds independent joints.
+    const pelvis = detail(torsoGroup, [0.48, 0.34, 0.34], [0, -0.42, 0.015], pantsMat);
+    pelvis.name = 'PelvisBlock';
+    const neck = detail(torsoGroup, [0.2, 0.2, 0.2], [0, 0.42, 0.02], skinMat);
+    neck.name = 'NeckBlock';
+    detail(torsoGroup, [0.56, 0.12, 0.4], [0, 0.28, 0.015], torsoMat);
+    detail(torsoGroup, [0.52, 0.1, 0.39], [0, -0.28, 0.015], torsoMat);
+    // Torn shirt panels and a dark undershirt create readable layered clothing.
+    detail(torsoGroup, [0.18, 0.42, 0.035], [-0.18, 0.0, 0.205], accentMat);
+    detail(torsoGroup, [0.14, 0.3, 0.035], [0.19, -0.03, 0.205], accentMat);
+    addRaggedHem(torsoGroup, -0.34, 0.62);
+
+    // Head construction: separate block jaw, brow and cheek plates.
+    const jaw = detail(headMesh, [0.34, 0.18, 0.3], [0, -0.2, 0.035], skinMat);
+    jaw.name = 'JawBlock';
+    detail(headMesh, [0.58, 0.1, 0.14], [0, 0.15, 0.22], torsoMat);
+    detail(headMesh, [0.14, 0.1, 0.09], [-0.16, 0.04, 0.26], accentMat);
+    detail(headMesh, [0.14, 0.1, 0.09], [0.16, 0.04, 0.26], accentMat);
+    // Recessed mouth cavity, upper teeth and a lower tongue make the square
+    // face readable from the isometric camera without adding a texture atlas.
+    detail(headMesh, [0.23, 0.15, 0.055], [0, -0.15, 0.245], pantsMat);
+    for (let tooth = 0; tooth < 4; tooth++) {
+      detail(headMesh, [0.045, 0.055, 0.045], [-0.075 + tooth * 0.05, -0.095, 0.28], boneMat);
+    }
+    detail(headMesh, [0.12, 0.045, 0.04], [0, -0.205, 0.27], accentMat);
+    detail(headMesh, [0.08, 0.08, 0.06], [0, -0.11, 0.2], eyeMat);
+
+    // Segmented forearms, square palms, fingers, shins and oversized shoes.
+    for (const arm of [leftArm, rightArm]) {
+      detail(arm, [0.2, 0.2, 0.32], [0, 0, 0.29], skinMat);
+      detail(arm, [0.24, 0.22, 0.22], [0, -0.015, 0.53], skinMat);
+      for (let finger = 0; finger < 3; finger++) {
+        detail(arm, [0.055, 0.1, 0.16], [-0.07 + finger * 0.07, -0.12, 0.68], skinMat);
+      }
+      detail(arm, [0.07, 0.08, 0.16], [0.16, -0.03, 0.61], skinMat, [0, 0, -0.4]);
+    }
+    for (const leg of [leftLeg, rightLeg]) {
+      detail(leg, [0.2, 0.24, 0.22], [0, -0.13, 0], pantsMat);
+      detail(leg, [0.18, 0.3, 0.2], [0, -0.34, 0], pantsMat);
+      addFoot(leg);
+    }
 
     // Shared anatomical base, with class-specific block parts attached to the
     // torso/head/limb segments so they remain attached when the common ragdoll starts.
@@ -423,7 +509,380 @@ export class EnemyManager {
         break;
     }
 
-    bodyModel.scale.set(def.widthScale, def.heightScale, def.widthScale);
+    // Reference-sheet pass: silhouette and signature construction details.
+    // Each component is a simple rectangular prism so the models stay within
+    // the project's voxel art direction and remain inexpensive in a horde.
+    const addPlate = (
+      parent: THREE.Object3D,
+      size: [number, number, number],
+      position: [number, number, number],
+      rotation: [number, number, number] = [0, 0, 0],
+    ): THREE.Mesh => detail(parent, size, position, accentMat, rotation);
+    const addArmorPlate = (
+      parent: THREE.Object3D,
+      size: [number, number, number],
+      position: [number, number, number],
+      rotation: [number, number, number] = [0, 0, 0],
+    ): THREE.Mesh => detail(parent, size, position, armorMat, rotation);
+
+    const addSpike = (parent: THREE.Object3D, x: number, y: number, z: number, size = 0.16): void => {
+      addPlate(parent, [size, size * 1.8, size], [x, y, z], [0, 0, x < 0 ? 0.28 : -0.28]);
+    };
+
+    const addSecondArm = (side: -1 | 1, y: number, z: number, length: number): void => {
+      // Each secondary arm is a named modular assembly rather than a cluster
+      // of blocks baked into the torso. This gives later animation/ragdoll
+      // passes a stable component root and clear shoulder/elbow/wrist layout.
+      const armRoot = new THREE.Group();
+      armRoot.name = `SecondaryArm_${side < 0 ? 'L' : 'R'}_${Math.round(y * 100)}`;
+      armRoot.position.set(side * 0.48, y, z);
+      torsoGroup.add(armRoot);
+      const upper = detail(armRoot, [0.28, length * 0.42, 0.3], [side * 0.06, -length * 0.18, 0], skinMat, [0, 0, side * -0.22]);
+      upper.name = 'UpperArm';
+      const elbow = detail(armRoot, [0.3, 0.26, 0.3], [side * 0.12, -length * 0.38, 0.04], accentMat);
+      elbow.name = 'ElbowJoint';
+      const forearm = detail(armRoot, [0.25, length * 0.4, 0.28], [side * 0.2, -length * 0.62, length * 0.04], skinMat, [0, 0, side * -0.38]);
+      forearm.name = 'Forearm';
+      const palm = detail(armRoot, [0.3, 0.24, 0.34], [side * 0.3, -length * 0.84, length * 0.08], skinMat);
+      palm.name = 'Hand';
+      for (let finger = 0; finger < 4; finger++) {
+        detail(armRoot, [0.065, 0.18, 0.09], [side * (0.18 + finger * 0.08), -length * 0.98, length * 0.12], skinMat);
+      }
+    };
+
+    const addTentacle = (parent: THREE.Object3D, x: number, y: number, z: number, length: number, bend: number): void => {
+      const tentacleRoot = new THREE.Group();
+      tentacleRoot.name = 'SegmentedTentacle';
+      tentacleRoot.position.set(x, y, z);
+      parent.add(tentacleRoot);
+      const segments = 5;
+      for (let segment = 0; segment < segments; segment++) {
+        const t = (segment + 0.5) / segments;
+        const width = 0.18 * (1 - t * 0.48);
+        const part = detail(tentacleRoot, [width, width, length / segments * 1.18],
+          [bend * t * t, Math.sin(t * Math.PI) * 0.22, -length * t],
+          accentMat, [0.2 + t * 0.45, 0, bend * t * 0.5]);
+        part.name = `TentacleSegment_${segment + 1}`;
+      }
+      detail(tentacleRoot, [0.12, 0.12, 0.18], [bend, 0.12, -length], skinMat).name = 'TentacleTip';
+    };
+
+    switch (def.id) {
+      case 'walker':
+        // Baseline reference: long hunched silhouette, separated block limbs,
+        // pale torn shirt, dark trousers, square jaw and oversized feet.
+        bodyPivot.rotation.x = -0.08;
+        headMesh.scale.set(1.04, 1.02, 1.0);
+        addPlate(torsoGroup, [0.12, 0.36, 0.04], [-0.25, -0.02, 0.22]);
+        addPlate(torsoGroup, [0.1, 0.26, 0.04], [0.24, 0.02, 0.22]);
+        break;
+      case 'runner':
+        bodyPivot.rotation.x = -0.24;
+        leftArm.rotation.x = -0.2;
+        rightArm.rotation.x = -0.2;
+        leftLeg.scale.set(0.88, 1.22, 0.92);
+        rightLeg.scale.set(0.88, 1.22, 0.92);
+        leftLeg.rotation.x = -0.12;
+        rightLeg.rotation.x = 0.12;
+        addFoot(leftLeg, 0.24, 0.34);
+        addFoot(rightLeg, 0.24, 0.34);
+        break;
+      case 'brute':
+        headMesh.scale.set(0.78, 0.8, 0.82);
+        torso.scale.set(1.28, 1.2, 1.16);
+        leftArm.scale.set(1.9, 1.7, 1.55);
+        rightArm.scale.set(1.9, 1.7, 1.55);
+        leftLeg.scale.set(1.5, 1.28, 1.3);
+        rightLeg.scale.set(1.5, 1.28, 1.3);
+        detail(torsoGroup, [0.42, 0.38, 0.44], [-0.55, 0.22, 0.02], skinMat);
+        detail(torsoGroup, [0.42, 0.38, 0.44], [0.55, 0.22, 0.02], skinMat);
+        detail(torsoGroup, [0.96, 0.42, 0.12], [0, 0.12, 0.25], torsoMat);
+        break;
+      case 'exploder': {
+        const bellyRoot = new THREE.Group();
+        bellyRoot.name = 'ExploderBellyWeakPoint';
+        torsoGroup.add(bellyRoot);
+        addPlate(bellyRoot, [0.72, 0.72, 0.58], [0, -0.16, 0.22]);
+        addPlate(bellyRoot, [0.58, 0.22, 0.62], [0, -0.34, 0.25]);
+        addPlate(bellyRoot, [0.12, 0.42, 0.08], [-0.2, -0.12, 0.53], [0, 0, -0.35]);
+        addPlate(bellyRoot, [0.1, 0.34, 0.08], [0.18, -0.2, 0.53], [0, 0, 0.42]);
+        addPlate(bellyRoot, [0.12, 0.18, 0.08], [0.02, 0.12, 0.51]);
+        detail(bellyRoot, [0.22, 0.24, 0.08], [0, -0.12, 0.58], coreMat).name = 'InfectedBellyCore';
+        addRaggedHem(torsoGroup, -0.5, 0.8);
+        break;
+      }
+      case 'spitter': {
+        const throatRoot = new THREE.Group();
+        throatRoot.name = 'SpitterThroatAndJawGrowth';
+        throatRoot.position.set(0, 0.12, 0.16);
+        torsoGroup.add(throatRoot);
+        addPlate(throatRoot, [0.36, 0.42, 0.36], [0, 0.08, 0.02]);
+        addPlate(throatRoot, [0.26, 0.28, 0.25], [0, -0.14, 0.14]);
+        detail(throatRoot, [0.18, 0.2, 0.08], [0, -0.08, 0.28], coreMat).name = 'AcidThroatSac';
+        addPlate(headMesh, [0.32, 0.13, 0.2], [0, -0.27, 0.28]);
+        addPlate(headMesh, [0.18, 0.08, 0.12], [0, -0.36, 0.3]);
+        for (const [x, y, s] of [[-0.38, 0.28, 0.18], [0.38, 0.22, 0.14], [-0.32, -0.08, 0.12], [0.28, -0.18, 0.13]] as Array<[number, number, number]>) {
+          addPlate(torsoGroup, [s, s, s], [x, y, -0.18]);
+        }
+        break;
+      }
+      case 'screamer':
+        headMesh.scale.set(0.94, 1.06, 0.94);
+        addPlate(headMesh, [0.12, 0.34, 0.14], [-0.25, 0.16, -0.08]);
+        addPlate(headMesh, [0.12, 0.32, 0.14], [0.25, 0.16, -0.08]);
+        addPlate(headMesh, [0.2, 0.26, 0.1], [0, -0.2, 0.27], [0, 0, 0.1]);
+        break;
+      case 'child_screamer':
+        headMesh.scale.set(1.12, 1.08, 1.08);
+        leftLeg.scale.set(0.82, 0.76, 0.82);
+        rightLeg.scale.set(0.82, 0.76, 0.82);
+        leftArm.scale.set(0.78, 0.8, 0.78);
+        rightArm.scale.set(0.78, 0.8, 0.78);
+        addPlate(torsoGroup, [0.2, 0.24, 0.12], [-0.34, -0.12, 0.22]);
+        break;
+      case 'lurker':
+        bodyPivot.rotation.x = -0.42;
+        torsoGroup.rotation.x = -0.26;
+        headMesh.rotation.x = 0.32;
+        leftArm.scale.set(1.18, 1.12, 1.65);
+        rightArm.scale.set(1.18, 1.12, 1.65);
+        leftLeg.scale.set(0.92, 0.82, 1.12);
+        rightLeg.scale.set(0.92, 0.82, 1.12);
+        addClaws(leftArm, accentMat);
+        addClaws(rightArm, accentMat);
+        break;
+      case 'leaper':
+        bodyPivot.rotation.x = -0.2;
+        leftLeg.scale.set(1.45, 1.38, 1.28);
+        rightLeg.scale.set(1.45, 1.38, 1.28);
+        addPlate(leftLeg, [0.28, 0.18, 0.38], [0, -0.1, 0.15]);
+        addPlate(rightLeg, [0.28, 0.18, 0.38], [0, -0.1, 0.15]);
+        addFoot(leftLeg, 0.34, 0.5);
+        addFoot(rightLeg, 0.34, 0.5);
+        break;
+      case 'disruptor':
+        for (let i = 0; i < 5; i++) addSpike(torsoGroup, (i - 2) * 0.13, 0.24 + (i % 2) * 0.1, -0.26, 0.12);
+        addPlate(headMesh, [0.08, 0.42, 0.08], [-0.23, 0.08, 0.22]);
+        addPlate(headMesh, [0.08, 0.42, 0.08], [0.23, 0.08, 0.22]);
+        break;
+      case 'juggernaut':
+        headMesh.scale.set(0.76, 0.78, 0.76);
+        leftArm.scale.set(2.1, 2.0, 1.8);
+        rightArm.scale.set(2.1, 2.0, 1.8);
+        leftLeg.scale.set(1.55, 1.4, 1.45);
+        rightLeg.scale.set(1.55, 1.4, 1.45);
+        addPlate(torsoGroup, [0.9, 0.58, 0.62], [0, 0.12, 0.18]);
+        addPlate(torsoGroup, [0.5, 0.42, 0.5], [-0.52, 0.3, 0.02]);
+        addPlate(torsoGroup, [0.5, 0.42, 0.5], [0.52, 0.3, 0.02]);
+        addPlate(leftArm, [0.28, 0.26, 0.28], [0, 0, 0.36]);
+        addPlate(rightArm, [0.28, 0.26, 0.28], [0, 0, 0.36]);
+        break;
+      case 'crusher':
+        headMesh.scale.set(0.72, 0.76, 0.72);
+        leftArm.scale.set(2.3, 2.4, 1.9);
+        rightArm.scale.set(2.3, 2.4, 1.9);
+        addPlate(leftArm, [0.4, 0.4, 0.48], [0, 0, 0.34]);
+        addPlate(rightArm, [0.4, 0.4, 0.48], [0, 0, 0.34]);
+        addPlate(torsoGroup, [1.08, 0.64, 0.6], [0, 0.08, 0.05]);
+        break;
+      case 'shielded': {
+        const shieldRoot = new THREE.Group();
+        shieldRoot.name = 'RiotShieldModule';
+        shieldRoot.position.set(0, -0.02, 0.48);
+        torsoGroup.add(shieldRoot);
+        addPlate(shieldRoot, [0.78, 1.02, 0.18], [0, 0, 0]);
+        addArmorPlate(shieldRoot, [0.9, 0.08, 0.22], [0, 0.5, 0]);
+        addArmorPlate(shieldRoot, [0.9, 0.08, 0.22], [0, -0.5, 0]);
+        addArmorPlate(shieldRoot, [0.08, 0.94, 0.22], [-0.4, 0, 0]);
+        addArmorPlate(shieldRoot, [0.08, 0.94, 0.22], [0.4, 0, 0]);
+        addArmorPlate(shieldRoot, [0.12, 0.52, 0.08], [-0.18, 0, -0.16], [0, 0, -0.1]);
+        addArmorPlate(shieldRoot, [0.12, 0.52, 0.08], [0.18, 0, -0.16], [0, 0, 0.1]);
+        break;
+      }
+      case 'mutant':
+        for (let i = 0; i < 7; i++) addSpike(torsoGroup, (i - 3) * 0.12, 0.3 + (i % 2) * 0.12, -0.25, 0.16);
+        addPlate(torsoGroup, [0.22, 0.4, 0.2], [-0.36, 0.0, 0.2]);
+        addPlate(torsoGroup, [0.22, 0.4, 0.2], [0.36, -0.12, 0.2]);
+        break;
+      case 'blind':
+        addPlate(headMesh, [0.58, 0.18, 0.3], [0, 0.04, 0.27]);
+        addPlate(headMesh, [0.16, 0.1, 0.18], [-0.18, 0.0, 0.44]);
+        addPlate(headMesh, [0.16, 0.1, 0.18], [0.18, 0.0, 0.44]);
+        break;
+      case 'climber':
+        bodyPivot.rotation.x = 0.1;
+        leftArm.scale.set(1.05, 1.05, 1.5);
+        rightArm.scale.set(1.05, 1.05, 1.5);
+        addClaws(leftArm, accentMat);
+        addClaws(rightArm, accentMat);
+        for (let i = 0; i < 3; i++) {
+          detail(leftLeg, [0.06, 0.08, 0.18], [-0.1 + i * 0.1, -0.15, 0.14], accentMat);
+          detail(rightLeg, [0.06, 0.08, 0.18], [-0.1 + i * 0.1, -0.15, 0.14], accentMat);
+        }
+        break;
+      case 'fused':
+        // Second head/neck and an extra arm mass make the conjoined anatomy legible.
+        addPlate(torsoGroup, [0.38, 0.38, 0.38], [-0.42, 0.5, 0.0]);
+        detail(torsoGroup, [0.2, 0.18, 0.2], [-0.42, 0.27, 0.02], skinMat);
+        detail(torsoGroup, [0.2, 0.62, 0.22], [-0.62, -0.02, 0.02], skinMat, [0, 0, -0.4]);
+        addSecondArm(-1, -0.12, 0.12, 0.68);
+        break;
+      case 'broodmother': {
+        const spawnSac = new THREE.Group();
+        spawnSac.name = 'BroodmotherSpawnSac';
+        torsoGroup.add(spawnSac);
+        addPlate(spawnSac, [0.78, 0.88, 0.72], [0, -0.36, 0.24]);
+        addPlate(spawnSac, [0.56, 0.5, 0.5], [0, -0.38, 0.5]);
+        detail(spawnSac, [0.2, 0.24, 0.08], [0, -0.38, 0.78], coreMat).name = 'SpawnSacCore';
+        for (const side of [-1, 1]) {
+          addPlate(spawnSac, [0.18, 0.44, 0.18], [side * 0.4, 0.1, -0.2]);
+        }
+        addHair(headMesh, 0.64, 0.28);
+        break;
+      }
+      case 'darkling':
+        // Red rim and glossy black eye centres are separate high-contrast layers.
+        addPlate(headMesh, [0.26, 0.22, 0.08], [-0.13, 0.04, 0.29]);
+        addPlate(headMesh, [0.26, 0.22, 0.08], [0.13, 0.04, 0.29]);
+        addPlate(headMesh, [0.12, 0.12, 0.06], [-0.13, 0.04, 0.34],);
+        addPlate(headMesh, [0.12, 0.12, 0.06], [0.13, 0.04, 0.34]);
+        for (let i = 0; i < 4; i++) addSpike(torsoGroup, (i - 1.5) * 0.16, 0.28, -0.24, 0.1);
+        break;
+      case 'tentacle_mutant':
+        for (let i = 0; i < 5; i++) {
+          const side = i % 2 === 0 ? -1 : 1;
+          addTentacle(torsoGroup, side * (0.22 + Math.floor(i / 2) * 0.08), 0.3 - Math.floor(i / 2) * 0.16, -0.22, 1.15 + (i % 3) * 0.2, side * 0.42);
+        }
+        break;
+      case 'drowned':
+        addPlate(torsoGroup, [0.12, 0.42, 0.12], [-0.28, 0.22, -0.24], [0, 0, -0.32]);
+        addPlate(torsoGroup, [0.12, 0.36, 0.12], [0.25, 0.02, -0.24], [0, 0, 0.28]);
+        addPlate(headMesh, [0.14, 0.32, 0.12], [-0.24, 0.22, -0.12], [0, 0, -0.5]);
+        addPlate(torsoGroup, [0.2, 0.08, 0.28], [0.12, -0.08, 0.24]);
+        break;
+      case 'burned':
+        for (let i = 0; i < 6; i++) {
+          addPlate(torsoGroup, [0.12 + (i % 2) * 0.06, 0.16, 0.06], [-0.25 + (i % 3) * 0.24, 0.22 - Math.floor(i / 3) * 0.28, 0.24]);
+        }
+        addPlate(headMesh, [0.18, 0.18, 0.1], [0.2, 0.16, 0.24]);
+        break;
+      case 'frostbitten':
+        for (let i = 0; i < 7; i++) addSpike(torsoGroup, (i - 3) * 0.1, 0.28 + (i % 2) * 0.12, -0.24, 0.14);
+        addSpike(headMesh, -0.22, 0.3, -0.1, 0.14);
+        addSpike(headMesh, 0.2, 0.3, -0.1, 0.14);
+        break;
+      case 'toxic':
+        addPlate(torsoGroup, [0.52, 0.62, 0.52], [0, -0.1, 0.2]);
+        for (const side of [-1, 1]) {
+          addPlate(torsoGroup, [0.14, 0.3, 0.14], [side * 0.34, 0.22, -0.22]);
+        }
+        addPlate(headMesh, [0.12, 0.12, 0.08], [-0.12, -0.16, 0.27]);
+        addPlate(headMesh, [0.12, 0.12, 0.08], [0.12, -0.16, 0.27]);
+        break;
+      case 'excavated':
+        addPlate(torsoGroup, [0.62, 0.14, 0.5], [0, 0.3, -0.18]);
+        for (let i = 0; i < 5; i++) addSpike(torsoGroup, (i - 2) * 0.14, 0.28, -0.28, 0.12);
+        addPlate(leftArm, [0.28, 0.2, 0.32], [0, -0.04, 0.38]);
+        addPlate(rightArm, [0.28, 0.2, 0.32], [0, -0.04, 0.38]);
+        break;
+      case 'abomination':
+        headMesh.scale.set(1.2, 1.16, 1.16);
+        leftArm.scale.set(2.5, 2.4, 2.1);
+        rightArm.scale.set(2.5, 2.4, 2.1);
+        leftLeg.scale.set(2.0, 1.9, 1.8);
+        rightLeg.scale.set(2.0, 1.9, 1.8);
+        addSecondArm(-1, 0.26, -0.12, 1.0);
+        addSecondArm(1, 0.26, -0.12, 1.0);
+        addSecondArm(-1, -0.18, -0.12, 0.82);
+        addSecondArm(1, -0.18, -0.12, 0.82);
+        for (let i = 0; i < 8; i++) addSpike(torsoGroup, (i - 3.5) * 0.18, 0.42 + (i % 2) * 0.16, -0.3, 0.22);
+        break;
+      case 'butcher': {
+        headMesh.scale.set(0.9, 0.9, 0.9);
+        rightArm.scale.set(2.2, 2.2, 1.8);
+        const cleaverRoot = new THREE.Group();
+        cleaverRoot.name = 'ButcherCleaverWeapon';
+        cleaverRoot.position.set(0, -0.02, 0.38);
+        rightArm.add(cleaverRoot);
+        addArmorPlate(cleaverRoot, [0.24, 0.3, 0.28], [0, 0, 0]);
+        addArmorPlate(cleaverRoot, [0.82, 0.16, 0.5], [0, -0.04, 0.3]);
+        addArmorPlate(cleaverRoot, [0.16, 0.88, 0.5], [0.32, -0.32, 0.3]);
+        addArmorPlate(cleaverRoot, [0.08, 0.72, 0.14], [-0.28, -0.32, 0.3]);
+        addPlate(torsoGroup, [0.9, 0.72, 0.12], [0, 0.04, 0.25]);
+        break;
+      }
+      case 'nest_mother':
+        leftLeg.scale.set(1.1, 0.65, 1.2);
+        rightLeg.scale.set(1.1, 0.65, 1.2);
+        addPlate(torsoGroup, [1.5, 0.9, 1.3], [0, -0.72, -0.18]);
+        for (let i = 0; i < 6; i++) {
+          const side = i % 2 === 0 ? -1 : 1;
+          addPlate(torsoGroup, [0.34, 0.34, 0.34], [side * (0.58 + Math.floor(i / 2) * 0.12), -0.56 + Math.floor(i / 2) * 0.24, 0.38]);
+          addTentacle(torsoGroup, side * (0.62 + Math.floor(i / 2) * 0.12), -0.34 + Math.floor(i / 2) * 0.18, -0.35, 0.95, side * 0.5);
+        }
+        break;
+      case 'juggernaut_prime': {
+        const armorRoot = new THREE.Group();
+        armorRoot.name = 'JuggernautPrimeArmorAssembly';
+        torsoGroup.add(armorRoot);
+        leftArm.scale.set(1.8, 1.8, 1.55);
+        rightArm.scale.set(1.65, 1.7, 1.45);
+        addArmorPlate(armorRoot, [1.4, 1.0, 0.8], [0, 0.05, 0.28]);
+        addArmorPlate(armorRoot, [0.86, 0.64, 0.66], [-0.76, 0.5, 0.02]);
+        addArmorPlate(armorRoot, [0.86, 0.64, 0.66], [0.76, 0.5, 0.02]);
+        addArmorPlate(armorRoot, [1.05, 0.22, 0.72], [0, 0.58, -0.08]);
+        addArmorPlate(armorRoot, [0.42, 0.38, 0.22], [-0.42, -0.02, 0.3]);
+        addArmorPlate(armorRoot, [0.42, 0.38, 0.22], [0.42, -0.02, 0.3]);
+        addArmorPlate(armorRoot, [0.32, 0.42, 0.24], [-0.76, -0.2, 0.02]);
+        addArmorPlate(armorRoot, [0.32, 0.42, 0.24], [0.76, -0.2, 0.02]);
+        addArmorPlate(leftArm, [0.42, 0.38, 0.22], [0, 0.02, 0.3]);
+        addArmorPlate(rightArm, [0.42, 0.38, 0.22], [0, 0.02, 0.3]);
+        addArmorPlate(leftLeg, [0.32, 0.38, 0.24], [0, -0.1, 0.02]);
+        addArmorPlate(rightLeg, [0.32, 0.38, 0.24], [0, -0.1, 0.02]);
+        addArmorPlate(leftLeg, [0.3, 0.18, 0.28], [0, -0.36, 0.02]);
+        addArmorPlate(rightLeg, [0.3, 0.18, 0.28], [0, -0.36, 0.02]);
+        addArmorPlate(headMesh, [0.68, 0.18, 0.18], [0, 0.22, 0.26]);
+        detail(torsoGroup, [0.32, 0.32, 0.1], [0, 0.04, 0.48], coreMat).name = 'ChestWeakPoint';
+        detail(armorRoot, [0.16, 0.16, 0.08], [-0.76, 0.5, 0.38], coreMat).name = 'LeftShoulderCore';
+        detail(armorRoot, [0.16, 0.16, 0.08], [0.76, 0.5, 0.38], coreMat).name = 'RightShoulderCore';
+        break;
+      }
+      case 'hollow': {
+        headMesh.scale.set(0.86, 1.12, 0.86);
+        leftArm.scale.set(0.72, 1.6, 2.2);
+        rightArm.scale.set(0.72, 1.6, 2.2);
+        leftLeg.scale.set(0.72, 1.8, 0.8);
+        rightLeg.scale.set(0.72, 1.8, 0.8);
+        for (let rib = 0; rib < 6; rib++) {
+          const y = 0.28 - rib * 0.12;
+          const spread = 0.2 + rib * 0.025;
+          detail(torsoGroup, [spread, 0.09, 0.14], [-spread * 0.7, y, 0.22], boneMat, [0, 0, -0.32]);
+          detail(torsoGroup, [spread, 0.09, 0.14], [spread * 0.7, y, 0.22], boneMat, [0, 0, 0.32]);
+        }
+        const spineRoot = new THREE.Group();
+        spineRoot.name = 'SegmentedSpine';
+        spineRoot.position.set(0, 0.28, -0.2);
+        torsoGroup.add(spineRoot);
+        for (let vertebra = 0; vertebra < 8; vertebra++) {
+          detail(spineRoot, [0.16, 0.12, 0.18], [0, -vertebra * 0.12, 0], boneMat).name = `Vertebra_${vertebra + 1}`;
+        }
+        addPlate(headMesh, [0.18, 0.5, 0.22], [0, -0.24, 0.3]);
+        for (const arm of [leftArm, rightArm]) {
+          for (let finger = 0; finger < 5; finger++) {
+            const spread = (finger - 2) * 0.11;
+            detail(arm, [0.07, 0.08, 0.38 + (finger % 2) * 0.08], [spread, -0.08, 0.58 + Math.abs(finger - 2) * 0.025], skinMat);
+          }
+        }
+        for (const leg of [leftLeg, rightLeg]) {
+          for (let toe = 0; toe < 4; toe++) {
+            detail(leg, [0.06, 0.08, 0.24], [(toe - 1.5) * 0.09, -0.42, 0.25], skinMat);
+          }
+        }
+        break;
+      }
+    }
+
+    bodyModel.scale.set(def.widthScale, def.heightScale * 1.12, def.widthScale);
     root.position.set(x, 0, z);
     this.group.add(root);
 
@@ -439,7 +898,12 @@ export class EnemyManager {
       leftArm,
       rightArm,
       headMesh,
+      jawMesh: jaw,
       torsoMat,
+      pantsMat,
+      armorMat,
+      boneMat,
+      coreMat,
       skinMat,
       accentMat,
       eyeMat,
@@ -1326,7 +1790,7 @@ export class EnemyManager {
         e.bodyPivot.rotation.z = Math.sin(e.walkCycle * 0.8) * 0.025;
         const crawlPhase = e.walkCycle * 1.55;
         const crawlBob = moveActive ? Math.abs(Math.sin(crawlPhase * 2)) * 0.025 : 0;
-        e.bodyPivot.position.y = 0.2 + crawlBob;
+        e.bodyPivot.position.y = 0.2 + 0.26 * e.def.heightScale + crawlBob;
 
         // The shoulders alternately reach forward, plant, and pull the chest along.
         // Arm reach is animated on local Y; with the prone body rotation this becomes
@@ -1339,11 +1803,11 @@ export class EnemyManager {
         const rightPull = moveActive ? Math.max(0, -Math.sin(rightPhase)) : 0;
 
         if (!e.leftArmDetached) {
-          e.leftArm.position.set(-0.39, 1.06 + leftReach, 0.07);
+          e.leftArm.position.set(-0.39, 1.48 + leftReach, 0.07);
           e.leftArm.rotation.set(-Math.PI / 2 + leftPull * 0.22, 0, Math.cos(leftPhase) * 0.11);
         }
         if (!e.rightArmDetached) {
-          e.rightArm.position.set(0.39, 1.06 + rightReach, 0.07);
+          e.rightArm.position.set(0.39, 1.48 + rightReach, 0.07);
           e.rightArm.rotation.set(-Math.PI / 2 + rightPull * 0.22, 0, -Math.cos(rightPhase) * 0.11);
         }
 
@@ -1378,7 +1842,7 @@ export class EnemyManager {
         e.bodyPivot.rotation.z = moveActive
           ? Math.sin(e.walkCycle * 0.5) * 0.035 + hop * 0.18
           : Math.sin(e.walkCycle * 0.25) * 0.012;
-        e.bodyPivot.position.y = 0.92 * e.def.heightScale + hop;
+        e.bodyPivot.position.y = 1.18 * e.def.heightScale + hop;
         const legSwing = moveActive ? Math.sin(e.walkCycle) * (oneLegHopping ? 0.34 : 0.58) : 0;
         if (!e.leftLegDetached) e.leftLeg.rotation.x = legSwing;
         if (!e.rightLegDetached) e.rightLeg.rotation.x = -legSwing;
@@ -1407,8 +1871,8 @@ export class EnemyManager {
       if (!e.crawling) {
         const lunge = e.attackTimer > e.def.attackCooldown * 0.65 ? -0.55 : 0;
         const armSwing = moveActive ? Math.sin(e.walkCycle) * 0.26 : Math.sin(e.walkCycle * 0.5) * 0.045;
-        if (!e.leftArmDetached) e.leftArm.rotation.set(lunge + armSwing, 0, 0.04);
-        if (!e.rightArmDetached) e.rightArm.rotation.set(lunge - armSwing, 0, -0.04);
+        if (!e.leftArmDetached) e.leftArm.rotation.set(0.24 + lunge + armSwing, 0, 0.04);
+        if (!e.rightArmDetached) e.rightArm.rotation.set(0.24 + lunge - armSwing, 0, -0.04);
         e.headMesh.rotation.z = Math.sin(e.walkCycle * 0.45) * 0.045;
       }
     }
@@ -1419,6 +1883,10 @@ export class EnemyManager {
     this.group.remove(e.group);
     e.skinMat.dispose();
     e.torsoMat.dispose();
+    e.pantsMat.dispose();
+    e.armorMat.dispose();
+    e.boneMat.dispose();
+    e.coreMat.dispose();
     e.accentMat.dispose();
     e.eyeMat.dispose();
     e.shadowMat.dispose();
