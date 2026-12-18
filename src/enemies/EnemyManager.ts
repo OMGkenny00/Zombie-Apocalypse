@@ -882,6 +882,304 @@ export class EnemyManager {
       }
     }
 
+
+    // SECOND-PASS SILHOUETTE REBUILD
+    // The first pass reused one upright mannequin too heavily. This pass gives
+    // each archetype a different mass distribution, stance and block assembly.
+    // These parts remain low-poly and attach to the existing ragdoll anchors.
+    const silhouetteRoot = new THREE.Group();
+    silhouetteRoot.name = `Silhouette_${def.id}`;
+    torsoGroup.add(silhouetteRoot);
+
+    const addChunk = (
+      parent: THREE.Object3D,
+      name: string,
+      size: [number, number, number],
+      position: [number, number, number],
+      material: THREE.Material,
+      rotation: [number, number, number] = [0, 0, 0],
+    ): THREE.Mesh => {
+      const mesh = detail(parent, size, position, material, rotation);
+      mesh.name = name;
+      return mesh;
+    };
+
+    const addShoulderMantle = (width: number, depth: number, material: THREE.Material): void => {
+      addChunk(silhouetteRoot, 'ShoulderMantle', [width, 0.22, depth], [0, 0.37, 0], material);
+      for (const side of [-1, 1]) {
+        addChunk(silhouetteRoot, side < 0 ? 'LeftShoulderMass' : 'RightShoulderMass',
+          [0.3, 0.32, depth * 1.12], [side * width * 0.42, 0.28, 0], material,
+          [0, 0, side * -0.08]);
+      }
+    };
+
+    const addBackSpines = (count: number, material: THREE.Material, height: number): void => {
+      const back = new THREE.Group();
+      back.name = 'DorsalSpineAssembly';
+      back.position.z = -0.24;
+      torsoGroup.add(back);
+      for (let i = 0; i < count; i++) {
+        const y = 0.38 - i * (height / Math.max(1, count - 1));
+        addChunk(back, `DorsalSpike_${i + 1}`, [0.12 + (i % 2) * 0.05, 0.28, 0.18],
+          [0, y, -0.06], material, [0.12, 0, (i % 2 ? 0.18 : -0.18)]);
+      }
+    };
+
+    const addExtraArm = (name: string, x: number, y: number, length: number, material: THREE.Material): THREE.Group => {
+      const arm = new THREE.Group();
+      arm.name = name;
+      arm.position.set(x, y, -0.08);
+      torsoGroup.add(arm);
+      addChunk(arm, 'UpperArm', [0.22, length * 0.48, 0.24], [0, -length * 0.22, 0], material,
+        [0, 0, x < 0 ? -0.28 : 0.28]);
+      addChunk(arm, 'Forearm', [0.2, length * 0.42, 0.22], [x < 0 ? -0.08 : 0.08, -length * 0.58, 0.02], skinMat,
+        [0, 0, x < 0 ? -0.48 : 0.48]);
+      addChunk(arm, 'Fist', [0.28, 0.24, 0.28], [x < 0 ? -0.17 : 0.17, -length * 0.82, 0.05], skinMat);
+      return arm;
+    };
+
+    const addTentacleFan = (count: number, span: number, length: number, material: THREE.Material): void => {
+      const fan = new THREE.Group();
+      fan.name = 'IndependentTentacleFan';
+      fan.position.set(0, -0.12, -0.26);
+      torsoGroup.add(fan);
+      for (let i = 0; i < count; i++) {
+        const t = count === 1 ? 0 : i / (count - 1) - 0.5;
+        const tentacle = new THREE.Group();
+        tentacle.name = `Tentacle_${i + 1}`;
+        tentacle.position.set(t * span, 0.05 - Math.abs(t) * 0.12, 0);
+        tentacle.rotation.z = -t * 0.85;
+        fan.add(tentacle);
+        const segments = 5;
+        for (let segment = 0; segment < segments; segment++) {
+          const width = 0.2 * (1 - segment * 0.13);
+          addChunk(tentacle, `Segment_${segment + 1}`, [width, length / segments * 0.94, width],
+            [t * segment * 0.06, -length / segments * (segment + 0.5), 0],
+            segment > 3 ? skinMat : material, [0, 0, -t * 0.16]);
+        }
+        addChunk(tentacle, 'HookTip', [0.1, 0.24, 0.12], [t * 0.32, -length, 0.02], material,
+          [0, 0, t < 0 ? -0.5 : 0.5]);
+      }
+    };
+
+    const addArmorSilhouette = (): void => {
+      const armor = new THREE.Group();
+      armor.name = 'LayeredArmorSilhouette';
+      torsoGroup.add(armor);
+      addChunk(armor, 'ChestOuterPlate', [1.0, 0.72, 0.24], [0, 0.12, 0.25], armorMat);
+      addChunk(armor, 'AbdominalPlate', [0.76, 0.38, 0.22], [0, -0.34, 0.23], armorMat);
+      for (const side of [-1, 1]) {
+        addChunk(armor, 'ShoulderPauldron', [0.48, 0.42, 0.44], [side * 0.56, 0.34, 0.02], armorMat,
+          [0, 0, side * 0.16]);
+        addChunk(armor, 'HipArmor', [0.36, 0.34, 0.32], [side * 0.3, -0.55, 0.02], armorMat);
+      }
+    };
+
+    switch (def.id) {
+      case 'walker':
+        // The reference base is deliberately plain: square head, separated
+        // block joints, long forearms and broad shoes, not a rounded mascot.
+        headMesh.scale.set(1.12, 1.12, 1.08);
+        torso.scale.set(0.94, 1.08, 0.92);
+        for (const arm of [leftArm, rightArm]) arm.scale.set(1.04, 1.0, 1.08);
+        for (const leg of [leftLeg, rightLeg]) leg.scale.set(1.0, 1.06, 1.0);
+        addChunk(silhouetteRoot, 'LeftBloodShirtPatch', [0.18, 0.22, 0.035], [-0.2, 0.18, 0.22], accentMat);
+        addChunk(silhouetteRoot, 'RightBloodShirtPatch', [0.12, 0.28, 0.035], [0.17, -0.22, 0.22], accentMat);
+        break;
+      case 'runner':
+        bodyPivot.rotation.x = -0.2;
+        torsoGroup.rotation.x = -0.12;
+        headMesh.rotation.x = 0.12;
+        leftArm.rotation.x = -0.32; rightArm.rotation.x = -0.32;
+        leftLeg.scale.set(0.86, 1.32, 0.9); rightLeg.scale.set(0.86, 1.32, 0.9);
+        addChunk(silhouetteRoot, 'RunnerSpine', [0.22, 0.66, 0.22], [0, 0.12, -0.28], accentMat, [-0.3, 0, 0]);
+        break;
+      case 'lurker':
+        bodyPivot.rotation.x = 0.22;
+        torsoGroup.rotation.x = 0.3;
+        headMesh.position.y -= 0.18;
+        headMesh.rotation.x = 0.28;
+        leftArm.position.y -= 0.32; rightArm.position.y -= 0.32;
+        leftArm.scale.set(1.12, 1.1, 1.5); rightArm.scale.set(1.12, 1.1, 1.5);
+        leftLeg.rotation.x = 0.22; rightLeg.rotation.x = 0.22;
+        addChunk(silhouetteRoot, 'LowShoulderHump', [0.74, 0.34, 0.5], [0, 0.3, -0.18], accentMat);
+        break;
+      case 'climber':
+        bodyPivot.rotation.x = 0.18;
+        leftArm.scale.set(1.0, 1.1, 1.55); rightArm.scale.set(1.0, 1.1, 1.55);
+        leftArm.position.y -= 0.18; rightArm.position.y -= 0.18;
+        addClaws(leftArm, boneMat); addClaws(rightArm, boneMat);
+        for (const leg of [leftLeg, rightLeg]) {
+          detail(leg, [0.11, 0.1, 0.32], [0, -0.42, 0.28], boneMat);
+          detail(leg, [0.1, 0.08, 0.26], [0.08, -0.44, 0.34], boneMat);
+        }
+        addBackSpines(4, accentMat, 0.7);
+        break;
+      case 'leaper':
+        torsoGroup.rotation.x = -0.18;
+        leftLeg.scale.set(1.28, 1.45, 1.24); rightLeg.scale.set(1.28, 1.45, 1.24);
+        leftLeg.position.y -= 0.08; rightLeg.position.y -= 0.08;
+        addChunk(silhouetteRoot, 'LaunchPelvis', [0.72, 0.42, 0.58], [0, -0.44, -0.04], accentMat);
+        break;
+      case 'brute':
+        headMesh.scale.set(0.68, 0.72, 0.72);
+        torso.scale.set(1.52, 1.38, 1.32);
+        addShoulderMantle(1.42, 0.58, accentMat);
+        for (const arm of [leftArm, rightArm]) arm.scale.set(2.0, 1.9, 1.8);
+        for (const leg of [leftLeg, rightLeg]) leg.scale.set(1.45, 1.22, 1.38);
+        addChunk(silhouetteRoot, 'HeavyBellyMass', [0.86, 0.58, 0.62], [0, -0.12, 0.1], skinMat);
+        break;
+      case 'juggernaut':
+        headMesh.scale.set(0.62, 0.68, 0.7);
+        torso.scale.set(1.62, 1.44, 1.45);
+        addArmorSilhouette();
+        for (const arm of [leftArm, rightArm]) arm.scale.set(2.1, 2.0, 1.85);
+        break;
+      case 'crusher':
+        headMesh.scale.set(0.62, 0.62, 0.68);
+        torso.scale.set(1.55, 1.32, 1.42);
+        addShoulderMantle(1.55, 0.72, armorMat);
+        for (const arm of [leftArm, rightArm]) {
+          arm.scale.set(2.5, 2.35, 1.9);
+          detail(arm, [0.42, 0.44, 0.46], [0, -0.02, 0.5], armorMat);
+          detail(arm, [0.38, 0.38, 0.4], [0, -0.02, 0.78], skinMat);
+        }
+        break;
+      case 'shielded':
+        headMesh.scale.set(0.82, 0.86, 0.82);
+        addArmorSilhouette();
+        break;
+      case 'exploder':
+        torso.scale.set(1.08, 1.12, 1.1);
+        addChunk(silhouetteRoot, 'LowerAbdominalBulge', [0.78, 0.66, 0.72], [0, -0.24, 0.12], accentMat);
+        addChunk(silhouetteRoot, 'UpperAbdominalBulge', [0.62, 0.46, 0.62], [0, 0.02, 0.16], skinMat);
+        break;
+      case 'spitter':
+        bodyPivot.rotation.x = 0.12;
+        headMesh.position.y -= 0.12;
+        headMesh.rotation.x = 0.2;
+        addChunk(silhouetteRoot, 'AcidCrop', [0.52, 0.62, 0.5], [0, -0.12, 0.3], accentMat);
+        break;
+      case 'disruptor':
+        torso.scale.set(0.84, 1.12, 0.86);
+        addBackSpines(7, accentMat, 1.0);
+        addChunk(silhouetteRoot, 'SignalCore', [0.3, 0.42, 0.24], [0, 0.08, 0.31], coreMat);
+        break;
+      case 'mutant':
+        torso.scale.set(1.35, 1.12, 1.2);
+        addShoulderMantle(1.25, 0.66, skinMat);
+        addBackSpines(5, boneMat, 0.8);
+        break;
+      case 'blind':
+        addChunk(silhouetteRoot, 'BlindFaceWrap', [0.56, 0.18, 0.5], [0, 0.02, 0.16], accentMat);
+        addChunk(silhouetteRoot, 'HearingCrest', [0.18, 0.28, 0.18], [0, 0.3, -0.12], skinMat);
+        break;
+      case 'fused':
+        torso.scale.set(1.65, 1.2, 1.28);
+        addChunk(silhouetteRoot, 'FusedSecondTorso', [0.58, 0.76, 0.42], [0.42, 0.02, -0.24], skinMat, [0, 0, -0.28]);
+        addChunk(silhouetteRoot, 'FusedSecondHead', [0.38, 0.4, 0.38], [0.42, 0.62, -0.26], skinMat, [0.1, 0, -0.3]);
+        addExtraArm('FusedSecondaryArm', -0.56, 0.12, 0.72, skinMat);
+        break;
+      case 'broodmother':
+        torso.scale.set(1.2, 1.0, 1.2);
+        addChunk(silhouetteRoot, 'BroodSacMainMass', [0.92, 0.92, 0.86], [0, -0.42, -0.08], accentMat);
+        addChunk(silhouetteRoot, 'BroodSacUnderside', [0.68, 0.28, 0.7], [0, -0.82, 0.02], skinMat);
+        addTentacleFan(6, 1.25, 1.15, accentMat);
+        break;
+      case 'tentacle_mutant':
+        addTentacleFan(5, 1.5, 1.65, accentMat);
+        addBackSpines(4, skinMat, 0.55);
+        break;
+      case 'darkling':
+        torso.scale.set(0.78, 1.1, 0.78);
+        headMesh.scale.set(0.84, 0.9, 0.84);
+        addBackSpines(6, accentMat, 0.92);
+        break;
+      case 'drowned':
+        addChunk(silhouetteRoot, 'WaterloggedBelly', [0.68, 0.42, 0.5], [0, -0.12, 0.1], accentMat);
+        for (let strand = 0; strand < 5; strand++) {
+          detail(torsoGroup, [0.07, 0.48 + strand % 2 * 0.18, 0.08], [-0.3 + strand * 0.15, -0.18, -0.28], accentMat,
+            [0, 0, (strand - 2) * 0.08]);
+        }
+        break;
+      case 'burned':
+        addChunk(silhouetteRoot, 'CharredChestPlate', [0.58, 0.54, 0.08], [0, 0.06, 0.24], armorMat);
+        addBackSpines(3, accentMat, 0.42);
+        break;
+      case 'frostbitten':
+        addBackSpines(6, boneMat, 0.9);
+        for (const side of [-1, 1]) {
+          addChunk(silhouetteRoot, 'IceShoulderShard', [0.18, 0.62, 0.18], [side * 0.42, 0.34, -0.18], accentMat,
+            [0, 0, side * 0.3]);
+        }
+        break;
+      case 'toxic':
+        addChunk(silhouetteRoot, 'ToxicAbdominalGland', [0.72, 0.64, 0.68], [0, -0.18, 0.12], coreMat);
+        for (const side of [-1, 1]) addChunk(silhouetteRoot, 'ToxicShoulderBlister', [0.28, 0.34, 0.3], [side * 0.48, 0.32, 0], accentMat);
+        break;
+      case 'excavated':
+        addChunk(silhouetteRoot, 'BuriedRockCarapace', [0.86, 0.62, 0.5], [0, 0.18, -0.2], armorMat);
+        for (const side of [-1, 1]) {
+          detail(leftArm, [0.32, 0.26, 0.32], [side * 0.04, -0.04, 0.38], armorMat);
+          detail(rightArm, [0.32, 0.26, 0.32], [side * 0.04, -0.04, 0.38], armorMat);
+        }
+        break;
+      case 'abomination':
+        headMesh.scale.set(0.82, 0.84, 0.82);
+        torso.scale.set(1.65, 1.5, 1.42);
+        addShoulderMantle(1.7, 0.82, skinMat);
+        addExtraArm('SecondaryArm_LeftUpper', -0.62, 0.18, 1.05, skinMat);
+        addExtraArm('SecondaryArm_RightUpper', 0.62, 0.18, 1.05, skinMat);
+        addExtraArm('SecondaryArm_LeftLower', -0.78, -0.22, 0.92, accentMat);
+        addExtraArm('SecondaryArm_RightLower', 0.78, -0.22, 0.92, accentMat);
+        addBackSpines(9, boneMat, 1.25);
+        break;
+      case 'butcher':
+        torso.scale.set(1.5, 1.42, 1.35);
+        headMesh.scale.set(0.78, 0.82, 0.78);
+        addChunk(silhouetteRoot, 'ApronBib', [0.82, 0.82, 0.08], [0, -0.08, 0.26], armorMat);
+        addChunk(silhouetteRoot, 'CleaverBlade', [0.68, 0.88, 0.16], [0, -0.5, 0.62], armorMat, [0, 0, -0.16]);
+        addChunk(silhouetteRoot, 'CleaverSpine', [0.16, 0.68, 0.2], [0, -0.48, 0.5], boneMat);
+        break;
+      case 'nest_mother':
+        torso.scale.set(1.8, 1.25, 1.6);
+        headMesh.scale.set(0.72, 0.76, 0.76);
+        addChunk(silhouetteRoot, 'NestCarapace', [1.65, 0.9, 1.4], [0, -0.58, -0.16], accentMat);
+        addChunk(silhouetteRoot, 'ExposedBroodCore', [0.52, 0.58, 0.42], [0, -0.48, 0.62], coreMat);
+        addTentacleFan(8, 2.0, 1.6, skinMat);
+        for (let pod = 0; pod < 6; pod++) {
+          const angle = pod / 6 * Math.PI * 2;
+          addChunk(silhouetteRoot, `EggPod_${pod + 1}`, [0.3, 0.36, 0.3],
+            [Math.cos(angle) * 0.78, -0.56, Math.sin(angle) * 0.56], accentMat);
+        }
+        break;
+      case 'juggernaut_prime':
+        torso.scale.set(2.05, 1.8, 1.8);
+        headMesh.scale.set(0.62, 0.66, 0.62);
+        addArmorSilhouette();
+        addChunk(silhouetteRoot, 'PrimeChestCore', [0.38, 0.46, 0.18], [0, 0.08, 0.4], coreMat);
+        addChunk(silhouetteRoot, 'PrimeHelmet', [0.62, 0.24, 0.62], [0, 0.28, 0], armorMat);
+        for (const side of [-1, 1]) {
+          addChunk(silhouetteRoot, 'PrimeGauntlet', [0.52, 0.58, 0.56], [side * 0.52, -0.18, 0.08], armorMat);
+          addChunk(silhouetteRoot, 'PrimeKneePlate', [0.38, 0.34, 0.2], [side * 0.25, -0.82, 0.2], armorMat);
+        }
+        break;
+      case 'hollow':
+        bodyPivot.rotation.x = 0.16;
+        torso.scale.set(0.62, 1.45, 0.62);
+        headMesh.scale.set(0.72, 1.12, 0.72);
+        leftArm.scale.set(0.78, 1.25, 2.0); rightArm.scale.set(0.78, 1.25, 2.0);
+        leftLeg.scale.set(0.72, 1.75, 0.76); rightLeg.scale.set(0.72, 1.75, 0.76);
+        addChunk(silhouetteRoot, 'HollowRibcageFront', [0.52, 0.82, 0.16], [0, 0.02, 0.25], boneMat);
+        for (let rib = 0; rib < 5; rib++) {
+          const y = 0.3 - rib * 0.16;
+          addChunk(silhouetteRoot, `LeftRib_${rib + 1}`, [0.3, 0.08, 0.12], [-0.2, y, 0.31], boneMat, [0, 0, -0.22]);
+          addChunk(silhouetteRoot, `RightRib_${rib + 1}`, [0.3, 0.08, 0.12], [0.2, y, 0.31], boneMat, [0, 0, 0.22]);
+        }
+        addTentacleFan(4, 1.2, 1.25, accentMat);
+        break;
+    }
+
     bodyModel.scale.set(def.widthScale, def.heightScale * 1.12, def.widthScale);
     root.position.set(x, 0, z);
     this.group.add(root);
