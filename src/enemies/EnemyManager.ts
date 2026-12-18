@@ -21,6 +21,7 @@ export interface EnemyInstance {
   pantsMat: THREE.MeshStandardMaterial;
   armorMat: THREE.MeshStandardMaterial;
   boneMat: THREE.MeshStandardMaterial;
+  coreMat: THREE.MeshStandardMaterial;
   skinMat: THREE.MeshStandardMaterial;
   accentMat: THREE.MeshStandardMaterial;
   eyeMat: THREE.Material;
@@ -155,6 +156,13 @@ export class EnemyManager {
       color: '#d8cdb6',
       roughness: 0.88,
       metalness: 0.01,
+    });
+    const coreMat = new THREE.MeshStandardMaterial({
+      color: '#ff4b54',
+      emissive: '#d71935',
+      emissiveIntensity: 1.35,
+      roughness: 0.32,
+      metalness: 0.08,
     });
     const accentMat = new THREE.MeshStandardMaterial({
       color: def.accentColor,
@@ -468,7 +476,10 @@ export class EnemyManager {
           detail(torsoGroup, [0.24, 0.24, 0.24], [side * 0.62, -0.5, 0.48], eyeMat);
         }
         break;
-      case 'juggernaut_prime':
+      case 'juggernaut_prime': {
+        const armorRoot = new THREE.Group();
+        armorRoot.name = 'JuggernautPrimeArmorAssembly';
+        torsoGroup.add(armorRoot);
         leftArm.scale.set(1.8, 1.8, 1.55);
         rightArm.scale.set(1.65, 1.7, 1.45);
         detail(torsoGroup, [1.08, 0.68, 0.58], [0, 0.12, 0.02], accentMat);
@@ -477,6 +488,7 @@ export class EnemyManager {
           detail(torsoGroup, [0.44, 0.48, 0.18], [side * 0.28, -0.28, 0.29], accentMat);
         }
         break;
+      }
       case 'hollow':
         leftArm.scale.set(0.9, 1.2, 1.7);
         rightArm.scale.set(0.9, 1.2, 1.7);
@@ -860,6 +872,7 @@ export class EnemyManager {
       pantsMat,
       armorMat,
       boneMat,
+      coreMat,
       skinMat,
       accentMat,
       eyeMat,
@@ -1842,6 +1855,7 @@ export class EnemyManager {
     e.pantsMat.dispose();
     e.armorMat.dispose();
     e.boneMat.dispose();
+    e.coreMat.dispose();
     e.accentMat.dispose();
     e.eyeMat.dispose();
     e.shadowMat.dispose();
