@@ -6,6 +6,7 @@ import {
 } from '../input/InputTypes';
 
 export type GamePhase = 'menu' | 'playing' | 'testing' | 'shop' | 'paused' | 'gameover';
+export type TestEnemyCategory = 'basic' | 'heavy' | 'special' | 'environmental' | 'boss';
 
 export interface GameSettings {
   masterVolume: number;
@@ -66,13 +67,15 @@ export interface DamageNumberEvent {
 export interface RadarMarker {
   x: number;
   z: number;
-  kind: 'walker' | 'runner' | 'brute' | 'exploder';
+  kind: string;
 }
 
 export interface TestFacilityRoomState {
   id: string;
   label: string;
   enemyId: string;
+  category: TestEnemyCategory;
+  behaviorSummary: string;
   specimenState: 'alive' | 'dead' | 'not spawned';
   spawnCount: number;
 }
@@ -82,6 +85,7 @@ export interface TestFacilityHUDState {
   activeRoomId: string;
   activeRoomLabel: string;
   activeEnemyName: string;
+  activeBehaviorSummary: string;
   activeSpecimenState: 'alive' | 'dead' | 'not spawned';
   elapsedSeconds: number;
   logEventCount: number;
@@ -108,8 +112,8 @@ export interface HUDState {
   infiniteReserve: boolean;
   isReloading: boolean;
   reloadProgress: number;
-  dashCooldownRatio: number; // 1 = ready, 0..1 recharging
-  meleeCooldownRatio: number; // 1 = ready, 0..1 recharging
+  dashCooldownRatio: number;
+  meleeCooldownRatio: number;
   isSprinting: boolean;
   weapons: WeaponSlotHUD[];
   waveBannerText: string | null;
