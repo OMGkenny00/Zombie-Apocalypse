@@ -51,6 +51,8 @@ export interface EnemyInstance {
   ragdollVelocityZ: number;
   ragdollAngularVelocityX: number;
   ragdollAngularVelocityZ: number;
+  ragdollTargetX: number;
+  ragdollTargetZ: number;
 }
 
 interface RagdollSegment {
@@ -247,6 +249,8 @@ export class EnemyManager {
       ragdollVelocityZ: 0,
       ragdollAngularVelocityX: 0,
       ragdollAngularVelocityZ: 0,
+      ragdollTargetX: 0,
+      ragdollTargetZ: 0,
     };
 
     this.enemies.push(inst);
@@ -358,7 +362,7 @@ export class EnemyManager {
     force: number,
     canBecomeCrawler: boolean,
   ): void {
-    if (damage < 14 || enemy.injuryCooldown > 0) return;
+    if (enemy.crawling || damage < 14 || enemy.injuryCooldown > 0) return;
 
     const damageFactor = THREE.MathUtils.clamp(damage / 120, 0, 1);
     const forceFactor = THREE.MathUtils.clamp(force / 10, 0, 1);
@@ -507,72 +511,92 @@ export class EnemyManager {
 
   private startRagdoll(enemy: EnemyInstance): void {
     enemy.ragdollAge = 0;
-    enemy.ragdollVelocityX = THREE.MathUtils.clamp(enemy.knockVx * 0.14, -1.8, 1.8);
-    enemy.ragdollVelocityZ = THREE.MathUtils.clamp(enemy.knockVz * 0.14, -1.8, 1.8);
 
-    const fallSign = Math.random() < 0.5 ? -1 : 1;
-    enemy.ragdollAngularVelocityX = enemy.crawling
-      ? (Math.random() - 0.5) * 0.5
-      : fallSign * (2.8 + Math.random() * 1.1);
-    enemy.ragdollAngularVelocityZ = (Math.random() - 0.5) * (enemy.crawling ? 0.7 : 1.1);
+    // Death inherits only a small amount of the hit momentum. The old scale made
+    // a heavy impact translate into a long backward launch instead of a collapse.
+    enemy.ragdollVelocityX = THREE.MathUtils.clamp(enemy.knockVx * 0.025, -0.32, 0.32);
+    enemy.ragdollVelocityZ = THREE.MathUtils.clamp(enemy.knockVz * 0.025, -0.32, 0.32);
 
-    // Keep the head and limbs connected to the torso. The old spring-based
-    // detached-piece simulation made ordinary hits look like the model exploded apart.
-    enemy.ragdollLimbVelocity.set(
-      (Math.random() - 0.5) * 2.2,
-      (Math.random() - 0.5) * 2.2,
-      (Math.random() - 0.5) * 1.7,
-      (Math.random() - 0.5) * 1.7,
-    );
+    const impulseX = Math.cos(enemy.yaw) * enemy.knockVx - Math.sin(enemy.yaw) * enemy.knockVz;
+    const impulseZ = Math.sin(enemy.yaw) * enemy.knockVx + Math.cos(enemy.yaw) * enemy.knockVz;
+    const impulseLength = Math.hypot(impulseX, impulseZ);
 
     if (enemy.crawling) {
-      enemy.bodyPivot.rotation.order = 'YXZ';
+      // A crawler is already prone; allow only a small shoulder roll.
+      enemy.ragdollTargetX = Math.PI / 2 + (Math.random() - 0.5) * 0.08;
+      enemy.ragdollTargetZ = (Math.random() - 0.5) * 0.16;
+    } else if (impulseLength > 0.12) {
+      // Convert the incoming world-space impulse to the zombie's local axes.
+      // The body tips in the direction it was pushed, rather than receiving
+      // an arbitrary backwards spin.
+      const fallAngle = 0.92 + THREE.MathUtils.clamp(impulseLength / 10, 0, 1) * 0.22;
+      enemy.ragdollTargetX = (impulseZ / impulseLength) * fallAngle;
+      enemy.ragdollTargetZ = (-impulseX / impulseLength) * fallAngle * 0.82;
+    } else {
+      // No meaningful hit direction: let gravity take it onto one shoulder.
+      enemy.ragdollTargetX = (Math.random() < 0.5 ? -1 : 1) * 0.94;
+      enemy.ragdollTargetZ = (Math.random() - 0.5) * 0.28;
+    }
+
+    // Begin with modest angular velocity and let the damped fall do the work.
+    enemy.ragdollAngularVelocityX = enemy.ragdollTargetX * 0.18;
+    enemy.ragdollAngularVelocityZ = enemy.ragdollTargetZ * 0.18;
+
+    // Small joint motion gives the attached limbs some weight without separating them.
+    const flinch = THREE.MathUtils.clamp(0.24 + impulseLength * 0.025, 0.24, 0.62);
+    enemy.ragdollLimbVelocity.set(
+      (Math.random() - 0.5) * flinch,
+      (Math.random() - 0.5) * flinch,
+      (Math.random() - 0.5) * flinch * 0.8,
+      (Math.random() - 0.5) * flinch * 0.8,
+    );
+
+    enemy.bodyPivot.rotation.order = 'YXZ';
+    if (enemy.crawling) {
       enemy.bodyPivot.rotation.x = Math.PI / 2;
       enemy.bodyPivot.rotation.y = enemy.yaw;
       enemy.bodyPivot.rotation.z = 0;
       enemy.bodyPivot.position.y = 0.2;
-      enemy.ragdollLimbVelocity.multiplyScalar(0.35);
+      enemy.ragdollAngularVelocityX = 0;
+      enemy.ragdollAngularVelocityZ = 0;
+      enemy.ragdollLimbVelocity.multiplyScalar(0.25);
     }
   }
 
   private updateRagdollBodies(dt: number): void {
-    const bodyDamping = Math.exp(-3.65 * dt);
-    const limbDamping = Math.exp(-5.2 * dt);
+    // A spring-damped angular controller approximates gravity settling the body
+    // into the fall pose, without the large initial spin that looked like a launch.
+    const angularSpring = 17;
+    const angularDamping = 8.25;
+    const limbDamping = Math.exp(-5.6 * dt);
 
     for (const enemy of this.enemies) {
       if (!enemy.dying) continue;
 
       enemy.ragdollAge += dt;
+
+      enemy.ragdollAngularVelocityX += (
+        (enemy.ragdollTargetX - enemy.bodyPivot.rotation.x) * angularSpring -
+        enemy.ragdollAngularVelocityX * angularDamping
+      ) * dt;
+      enemy.ragdollAngularVelocityZ += (
+        (enemy.ragdollTargetZ - enemy.bodyPivot.rotation.z) * angularSpring -
+        enemy.ragdollAngularVelocityZ * angularDamping
+      ) * dt;
+
       enemy.bodyPivot.rotation.x += enemy.ragdollAngularVelocityX * dt;
       enemy.bodyPivot.rotation.z += enemy.ragdollAngularVelocityZ * dt;
+      enemy.bodyPivot.rotation.x = THREE.MathUtils.clamp(enemy.bodyPivot.rotation.x, -1.35, 1.72);
+      enemy.bodyPivot.rotation.z = THREE.MathUtils.clamp(enemy.bodyPivot.rotation.z, -1.25, 1.25);
 
-      const limit = enemy.crawling ? 1.72 : 1.48;
-      if (enemy.bodyPivot.rotation.x > limit) {
-        enemy.bodyPivot.rotation.x = limit;
-        enemy.ragdollAngularVelocityX *= -0.08;
-      } else if (enemy.bodyPivot.rotation.x < -limit) {
-        enemy.bodyPivot.rotation.x = -limit;
-        enemy.ragdollAngularVelocityX *= -0.08;
-      }
-      if (enemy.bodyPivot.rotation.z > limit) {
-        enemy.bodyPivot.rotation.z = limit;
-        enemy.ragdollAngularVelocityZ *= -0.08;
-      } else if (enemy.bodyPivot.rotation.z < -limit) {
-        enemy.bodyPivot.rotation.z = -limit;
-        enemy.ragdollAngularVelocityZ *= -0.08;
-      }
-
-      enemy.ragdollAngularVelocityX *= bodyDamping;
-      enemy.ragdollAngularVelocityZ *= bodyDamping;
-
-      // Small joint flops add weight without pulling limbs away from the body.
+      // Low-amplitude joint flops follow the fall and quickly settle.
       const joint = enemy.ragdollLimbVelocity;
       if (!enemy.leftArmDetached) {
-        if (enemy.crawling) enemy.leftArm.rotation.z += joint.x * dt * 0.32;
+        if (enemy.crawling) enemy.leftArm.rotation.z += joint.x * dt * 0.24;
         else enemy.leftArm.rotation.x += joint.x * dt;
       }
       if (!enemy.rightArmDetached) {
-        if (enemy.crawling) enemy.rightArm.rotation.z += joint.y * dt * 0.32;
+        if (enemy.crawling) enemy.rightArm.rotation.z += joint.y * dt * 0.24;
         else enemy.rightArm.rotation.x += joint.y * dt;
       }
       if (!enemy.leftLegDetached) enemy.leftLeg.rotation.x += joint.z * dt;
@@ -588,6 +612,7 @@ export class EnemyManager {
         sideExtent * (Math.abs(Math.sin(rx)) + Math.abs(Math.sin(rz)));
       enemy.bodyPivot.position.y = Math.max(sideExtent, supportHeight);
 
+      // Only a short residual slide remains after the impact; friction brings it to rest.
       const moved = this.collision.resolveCircleMovement(
         enemy.x + enemy.ragdollVelocityX * dt,
         enemy.z + enemy.ragdollVelocityZ * dt,
@@ -596,8 +621,8 @@ export class EnemyManager {
       enemy.x = moved.x;
       enemy.z = moved.z;
       enemy.group.position.set(enemy.x, 0, enemy.z);
-      enemy.ragdollVelocityX *= Math.exp(-4.5 * dt);
-      enemy.ragdollVelocityZ *= Math.exp(-4.5 * dt);
+      enemy.ragdollVelocityX *= Math.exp(-6.8 * dt);
+      enemy.ragdollVelocityZ *= Math.exp(-6.8 * dt);
     }
   }
 
@@ -914,23 +939,44 @@ export class EnemyManager {
       if (e.crawling) {
         e.bodyPivot.rotation.order = 'YXZ';
         e.bodyPivot.rotation.x = Math.PI / 2;
-        e.bodyPivot.rotation.z = 0;
-        e.bodyPivot.position.y = 0.2;
+        e.bodyPivot.rotation.z = Math.sin(e.walkCycle * 0.8) * 0.025;
+        const crawlPhase = e.walkCycle * 1.55;
+        const crawlBob = moveActive ? Math.abs(Math.sin(crawlPhase * 2)) * 0.025 : 0;
+        e.bodyPivot.position.y = 0.2 + crawlBob;
 
-        // Reach both arms ahead of the chest and alternate their pull.
-        const crawlSwing = moveActive ? Math.sin(e.walkCycle * 1.55) * 0.34 : 0;
+        // The shoulders alternately reach forward, plant, and pull the chest along.
+        // Arm reach is animated on local Y; with the prone body rotation this becomes
+        // forward movement while the small local-Z offset keeps hands above the floor.
+        const leftPhase = crawlPhase;
+        const rightPhase = crawlPhase + Math.PI;
+        const leftReach = moveActive ? Math.max(0, Math.sin(leftPhase)) * 0.2 : 0.04;
+        const rightReach = moveActive ? Math.max(0, Math.sin(rightPhase)) * 0.2 : 0.04;
+        const leftPull = moveActive ? Math.max(0, -Math.sin(leftPhase)) : 0;
+        const rightPull = moveActive ? Math.max(0, -Math.sin(rightPhase)) : 0;
+
         if (!e.leftArmDetached) {
-          e.leftArm.position.z = 0.43;
-          e.leftArm.rotation.set(-Math.PI / 2, 0, crawlSwing);
+          e.leftArm.position.set(-0.39, 1.06 + leftReach, 0.07);
+          e.leftArm.rotation.set(-Math.PI / 2 + leftPull * 0.22, 0, Math.cos(leftPhase) * 0.11);
         }
         if (!e.rightArmDetached) {
-          e.rightArm.position.z = 0.43;
-          e.rightArm.rotation.set(-Math.PI / 2, 0, -crawlSwing);
+          e.rightArm.position.set(0.39, 1.06 + rightReach, 0.07);
+          e.rightArm.rotation.set(-Math.PI / 2 + rightPull * 0.22, 0, -Math.cos(rightPhase) * 0.11);
         }
-        if (!e.leftLegDetached) e.leftLeg.rotation.x = 0.12;
-        if (!e.rightLegDetached) e.rightLeg.rotation.x = -0.12;
 
-        // A crawler leaves an irregular smear and broken droplets behind its body.
+        // Chest and head shift with the alternating arm pulls; the remaining leg drags.
+        e.torsoGroup.rotation.x = moveActive ? Math.sin(crawlPhase) * 0.045 : 0;
+        e.torsoGroup.rotation.z = moveActive ? Math.sin(crawlPhase * 0.5) * 0.04 : 0;
+        e.headMesh.rotation.x = moveActive ? 0.035 + Math.sin(crawlPhase + 0.7) * 0.055 : 0.025;
+        e.headMesh.rotation.z = moveActive ? Math.sin(crawlPhase * 0.5) * 0.035 : 0;
+
+        if (!e.leftLegDetached) {
+          e.leftLeg.rotation.x = 0.18 + (moveActive ? Math.sin(crawlPhase + Math.PI) * 0.15 : 0);
+        }
+        if (!e.rightLegDetached) {
+          e.rightLeg.rotation.x = -0.18 + (moveActive ? Math.sin(crawlPhase) * 0.15 : 0);
+        }
+
+        // A wider, irregular smear and separated droplets follow the damaged body.
         e.bloodTrailTimer -= dt;
         if (e.bloodTrailTimer <= 0 && speedMag > 0.18) {
           const moveX = e.vx / speedMag;
