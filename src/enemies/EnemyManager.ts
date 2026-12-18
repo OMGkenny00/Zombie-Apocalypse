@@ -473,7 +473,315 @@ export class EnemyManager {
         break;
     }
 
-    bodyModel.scale.set(def.widthScale, def.heightScale, def.widthScale);
+    // Reference-sheet pass: silhouette and signature construction details.
+    // Each component is a simple rectangular prism so the models stay within
+    // the project's voxel art direction and remain inexpensive in a horde.
+    const addPlate = (
+      parent: THREE.Object3D,
+      size: [number, number, number],
+      position: [number, number, number],
+      rotation: [number, number, number] = [0, 0, 0],
+    ): THREE.Mesh => detail(parent, size, position, accentMat, rotation);
+
+    const addSpike = (parent: THREE.Object3D, x: number, y: number, z: number, size = 0.16): void => {
+      addPlate(parent, [size, size * 1.8, size], [x, y, z], [0, 0, x < 0 ? 0.28 : -0.28]);
+    };
+
+    const addSecondArm = (side: -1 | 1, y: number, z: number, length: number): void => {
+      const upper = detail(torsoGroup, [0.22, 0.24, length * 0.48], [side * 0.48, y, z], skinMat, [0, 0, side * -0.7]);
+      detail(upper, [0.2, 0.2, length * 0.5], [side * 0.22, -0.1, length * 0.38], skinMat, [0, 0, side * -0.18]);
+      detail(upper, [0.24, 0.22, 0.22], [side * 0.36, -0.2, length * 0.62], skinMat);
+    };
+
+    const addTentacle = (parent: THREE.Object3D, x: number, y: number, z: number, length: number, bend: number): void => {
+      const segments = 4;
+      for (let segment = 0; segment < segments; segment++) {
+        const t = (segment + 0.5) / segments;
+        const width = 0.18 * (1 - t * 0.48);
+        detail(parent, [width, width, length / segments * 1.18],
+          [x + bend * t * t, y + Math.sin(t * Math.PI) * 0.22, z - length * t],
+          accentMat, [0.2 + t * 0.45, 0, bend * t * 0.5]);
+      }
+      detail(parent, [0.12, 0.12, 0.18], [x + bend, y + 0.12, z - length], skinMat);
+    };
+
+    switch (def.id) {
+      case 'walker':
+        // Baseline reference: long hunched silhouette, separated block limbs,
+        // pale torn shirt, dark trousers, square jaw and oversized feet.
+        bodyPivot.rotation.x = -0.08;
+        headMesh.scale.set(1.04, 1.02, 1.0);
+        addPlate(torsoGroup, [0.12, 0.36, 0.04], [-0.25, -0.02, 0.22]);
+        addPlate(torsoGroup, [0.1, 0.26, 0.04], [0.24, 0.02, 0.22]);
+        break;
+      case 'runner':
+        bodyPivot.rotation.x = -0.24;
+        leftArm.rotation.x = -0.2;
+        rightArm.rotation.x = -0.2;
+        leftLeg.scale.set(0.88, 1.22, 0.92);
+        rightLeg.scale.set(0.88, 1.22, 0.92);
+        leftLeg.rotation.x = -0.12;
+        rightLeg.rotation.x = 0.12;
+        addFoot(leftLeg, 0.24, 0.34);
+        addFoot(rightLeg, 0.24, 0.34);
+        break;
+      case 'brute':
+        bodyModel.scale.set(1.34, 1.24, 1.22);
+        headMesh.scale.set(0.78, 0.8, 0.82);
+        torso.scale.set(1.28, 1.2, 1.16);
+        leftArm.scale.set(1.9, 1.7, 1.55);
+        rightArm.scale.set(1.9, 1.7, 1.55);
+        leftLeg.scale.set(1.5, 1.28, 1.3);
+        rightLeg.scale.set(1.5, 1.28, 1.3);
+        addPlate(torsoGroup, [0.42, 0.38, 0.44], [-0.55, 0.22, 0.02]);
+        addPlate(torsoGroup, [0.42, 0.38, 0.44], [0.55, 0.22, 0.02]);
+        addPlate(torsoGroup, [0.96, 0.42, 0.12], [0, 0.12, 0.25]);
+        break;
+      case 'exploder':
+        // Distended, faceted belly is the defining feature; green tissue and
+        // crack-like strips sit on the separate torso assembly.
+        bodyModel.scale.set(1.12, 1.02, 1.12);
+        addPlate(torsoGroup, [0.72, 0.72, 0.58], [0, -0.16, 0.22]);
+        addPlate(torsoGroup, [0.58, 0.22, 0.62], [0, -0.34, 0.25]);
+        addPlate(torsoGroup, [0.12, 0.42, 0.08], [-0.2, -0.12, 0.53], [0, 0, -0.35]);
+        addPlate(torsoGroup, [0.1, 0.34, 0.08], [0.18, -0.2, 0.53], [0, 0, 0.42]);
+        addPlate(torsoGroup, [0.12, 0.18, 0.08], [0.02, 0.12, 0.51]);
+        addRaggedHem(torsoGroup, -0.5, 0.8);
+        break;
+      case 'spitter':
+        // Enlarged throat sac, open jaw and asymmetrical shoulder pustules.
+        addPlate(torsoGroup, [0.36, 0.42, 0.36], [0, 0.2, 0.18]);
+        addPlate(torsoGroup, [0.26, 0.28, 0.25], [0, -0.02, 0.3]);
+        addPlate(headMesh, [0.32, 0.13, 0.2], [0, -0.27, 0.28]);
+        addPlate(headMesh, [0.18, 0.08, 0.12], [0, -0.36, 0.3]);
+        for (const [x, y, s] of [[-0.38, 0.28, 0.18], [0.38, 0.22, 0.14], [-0.32, -0.08, 0.12], [0.28, -0.18, 0.13]] as Array<[number, number, number]>) {
+          addPlate(torsoGroup, [s, s, s], [x, y, -0.18]);
+        }
+        break;
+      case 'screamer':
+        bodyModel.scale.set(0.86, 1.04, 0.9);
+        headMesh.scale.set(0.94, 1.06, 0.94);
+        addPlate(headMesh, [0.12, 0.34, 0.14], [-0.25, 0.16, -0.08]);
+        addPlate(headMesh, [0.12, 0.32, 0.14], [0.25, 0.16, -0.08]);
+        addPlate(headMesh, [0.2, 0.26, 0.1], [0, -0.2, 0.27], [0, 0, 0.1]);
+        break;
+      case 'child_screamer':
+        bodyModel.scale.set(0.78, 0.78, 0.8);
+        headMesh.scale.set(1.12, 1.08, 1.08);
+        leftLeg.scale.set(0.82, 0.76, 0.82);
+        rightLeg.scale.set(0.82, 0.76, 0.82);
+        leftArm.scale.set(0.78, 0.8, 0.78);
+        rightArm.scale.set(0.78, 0.8, 0.78);
+        addPlate(torsoGroup, [0.2, 0.24, 0.12], [-0.34, -0.12, 0.22]);
+        break;
+      case 'lurker':
+        bodyPivot.rotation.x = -0.42;
+        torsoGroup.rotation.x = -0.26;
+        headMesh.rotation.x = 0.32;
+        leftArm.scale.set(1.18, 1.12, 1.65);
+        rightArm.scale.set(1.18, 1.12, 1.65);
+        leftLeg.scale.set(0.92, 0.82, 1.12);
+        rightLeg.scale.set(0.92, 0.82, 1.12);
+        addClaws(leftArm, accentMat);
+        addClaws(rightArm, accentMat);
+        break;
+      case 'leaper':
+        bodyPivot.rotation.x = -0.2;
+        leftLeg.scale.set(1.45, 1.38, 1.28);
+        rightLeg.scale.set(1.45, 1.38, 1.28);
+        addPlate(leftLeg, [0.28, 0.18, 0.38], [0, -0.1, 0.15]);
+        addPlate(rightLeg, [0.28, 0.18, 0.38], [0, -0.1, 0.15]);
+        addFoot(leftLeg, 0.34, 0.5);
+        addFoot(rightLeg, 0.34, 0.5);
+        break;
+      case 'disruptor':
+        bodyModel.scale.set(0.9, 1.04, 0.88);
+        for (let i = 0; i < 5; i++) addSpike(torsoGroup, (i - 2) * 0.13, 0.24 + (i % 2) * 0.1, -0.26, 0.12);
+        addPlate(headMesh, [0.08, 0.42, 0.08], [-0.23, 0.08, 0.22]);
+        addPlate(headMesh, [0.08, 0.42, 0.08], [0.23, 0.08, 0.22]);
+        break;
+      case 'juggernaut':
+        bodyModel.scale.set(1.42, 1.28, 1.3);
+        headMesh.scale.set(0.76, 0.78, 0.76);
+        leftArm.scale.set(2.1, 2.0, 1.8);
+        rightArm.scale.set(2.1, 2.0, 1.8);
+        leftLeg.scale.set(1.55, 1.4, 1.45);
+        rightLeg.scale.set(1.55, 1.4, 1.45);
+        addPlate(torsoGroup, [0.9, 0.58, 0.62], [0, 0.12, 0.18]);
+        addPlate(torsoGroup, [0.5, 0.42, 0.5], [-0.52, 0.3, 0.02]);
+        addPlate(torsoGroup, [0.5, 0.42, 0.5], [0.52, 0.3, 0.02]);
+        addPlate(leftArm, [0.28, 0.26, 0.28], [0, 0, 0.36]);
+        addPlate(rightArm, [0.28, 0.26, 0.28], [0, 0, 0.36]);
+        break;
+      case 'crusher':
+        bodyModel.scale.set(1.48, 1.34, 1.4);
+        headMesh.scale.set(0.72, 0.76, 0.72);
+        leftArm.scale.set(2.3, 2.4, 1.9);
+        rightArm.scale.set(2.3, 2.4, 1.9);
+        addPlate(leftArm, [0.4, 0.4, 0.48], [0, 0, 0.34]);
+        addPlate(rightArm, [0.4, 0.4, 0.48], [0, 0, 0.34]);
+        addPlate(torsoGroup, [1.08, 0.64, 0.6], [0, 0.08, 0.05]);
+        break;
+      case 'shielded':
+        bodyModel.scale.set(1.28, 1.12, 1.18);
+        // Raised, thick riot shield with separate rim and horizontal braces.
+        addPlate(torsoGroup, [0.78, 1.02, 0.18], [0, -0.02, 0.48]);
+        addPlate(torsoGroup, [0.9, 0.08, 0.22], [0, 0.48, 0.48]);
+        addPlate(torsoGroup, [0.9, 0.08, 0.22], [0, -0.5, 0.48]);
+        addPlate(torsoGroup, [0.08, 0.94, 0.22], [-0.4, -0.02, 0.48]);
+        addPlate(torsoGroup, [0.08, 0.94, 0.22], [0.4, -0.02, 0.48]);
+        break;
+      case 'mutant':
+        bodyModel.scale.set(1.18, 1.12, 1.16);
+        for (let i = 0; i < 7; i++) addSpike(torsoGroup, (i - 3) * 0.12, 0.3 + (i % 2) * 0.12, -0.25, 0.16);
+        addPlate(torsoGroup, [0.22, 0.4, 0.2], [-0.36, 0.0, 0.2]);
+        addPlate(torsoGroup, [0.22, 0.4, 0.2], [0.36, -0.12, 0.2]);
+        break;
+      case 'blind':
+        addPlate(headMesh, [0.58, 0.18, 0.3], [0, 0.04, 0.27]);
+        addPlate(headMesh, [0.16, 0.1, 0.18], [-0.18, 0.0, 0.44]);
+        addPlate(headMesh, [0.16, 0.1, 0.18], [0.18, 0.0, 0.44]);
+        break;
+      case 'climber':
+        bodyPivot.rotation.x = 0.1;
+        leftArm.scale.set(1.05, 1.05, 1.5);
+        rightArm.scale.set(1.05, 1.05, 1.5);
+        addClaws(leftArm, accentMat);
+        addClaws(rightArm, accentMat);
+        for (let i = 0; i < 3; i++) {
+          detail(leftLeg, [0.06, 0.08, 0.18], [-0.1 + i * 0.1, -0.15, 0.14], accentMat);
+          detail(rightLeg, [0.06, 0.08, 0.18], [-0.1 + i * 0.1, -0.15, 0.14], accentMat);
+        }
+        break;
+      case 'fused':
+        bodyModel.scale.set(1.3, 1.05, 1.2);
+        // Second head/neck and an extra arm mass make the conjoined anatomy legible.
+        addPlate(torsoGroup, [0.38, 0.38, 0.38], [-0.42, 0.5, 0.0]);
+        addPlate(torsoGroup, [0.2, 0.18, 0.2], [-0.42, 0.27, 0.02], skinMat);
+        addPlate(torsoGroup, [0.2, 0.62, 0.22], [-0.62, -0.02, 0.02], skinMat, [0, 0, -0.4]);
+        addSecondArm(-1, -0.12, 0.12, 0.68);
+        break;
+      case 'broodmother':
+        bodyModel.scale.set(1.2, 1.02, 1.16);
+        addPlate(torsoGroup, [0.78, 0.88, 0.72], [0, -0.36, 0.24]);
+        addPlate(torsoGroup, [0.56, 0.5, 0.5], [0, -0.38, 0.5]);
+        for (const side of [-1, 1]) {
+          addPlate(torsoGroup, [0.18, 0.44, 0.18], [side * 0.4, 0.1, -0.2]);
+        }
+        addHair(headMesh, 0.64, 0.28);
+        break;
+      case 'darkling':
+        bodyModel.scale.set(0.94, 1.02, 0.9);
+        // Red rim and glossy black eye centres are separate high-contrast layers.
+        addPlate(headMesh, [0.26, 0.22, 0.08], [-0.13, 0.04, 0.29]);
+        addPlate(headMesh, [0.26, 0.22, 0.08], [0.13, 0.04, 0.29]);
+        addPlate(headMesh, [0.12, 0.12, 0.06], [-0.13, 0.04, 0.34],);
+        addPlate(headMesh, [0.12, 0.12, 0.06], [0.13, 0.04, 0.34]);
+        for (let i = 0; i < 4; i++) addSpike(torsoGroup, (i - 1.5) * 0.16, 0.28, -0.24, 0.1);
+        break;
+      case 'tentacle_mutant':
+        bodyModel.scale.set(1.16, 1.08, 1.12);
+        for (let i = 0; i < 5; i++) {
+          const side = i % 2 === 0 ? -1 : 1;
+          addTentacle(torsoGroup, side * (0.22 + Math.floor(i / 2) * 0.08), 0.3 - Math.floor(i / 2) * 0.16, -0.22, 1.15 + (i % 3) * 0.2, side * 0.42);
+        }
+        break;
+      case 'drowned':
+        addPlate(torsoGroup, [0.12, 0.42, 0.12], [-0.28, 0.22, -0.24], [0, 0, -0.32]);
+        addPlate(torsoGroup, [0.12, 0.36, 0.12], [0.25, 0.02, -0.24], [0, 0, 0.28]);
+        addPlate(headMesh, [0.14, 0.32, 0.12], [-0.24, 0.22, -0.12], [0, 0, -0.5]);
+        addPlate(torsoGroup, [0.2, 0.08, 0.28], [0.12, -0.08, 0.24]);
+        break;
+      case 'burned':
+        for (let i = 0; i < 6; i++) {
+          addPlate(torsoGroup, [0.12 + (i % 2) * 0.06, 0.16, 0.06], [-0.25 + (i % 3) * 0.24, 0.22 - Math.floor(i / 3) * 0.28, 0.24]);
+        }
+        addPlate(headMesh, [0.18, 0.18, 0.1], [0.2, 0.16, 0.24]);
+        break;
+      case 'frostbitten':
+        for (let i = 0; i < 7; i++) addSpike(torsoGroup, (i - 3) * 0.1, 0.28 + (i % 2) * 0.12, -0.24, 0.14);
+        addSpike(headMesh, -0.22, 0.3, -0.1, 0.14);
+        addSpike(headMesh, 0.2, 0.3, -0.1, 0.14);
+        break;
+      case 'toxic':
+        addPlate(torsoGroup, [0.52, 0.62, 0.52], [0, -0.1, 0.2]);
+        for (const side of [-1, 1]) {
+          addPlate(torsoGroup, [0.14, 0.3, 0.14], [side * 0.34, 0.22, -0.22]);
+        }
+        addPlate(headMesh, [0.12, 0.12, 0.08], [-0.12, -0.16, 0.27]);
+        addPlate(headMesh, [0.12, 0.12, 0.08], [0.12, -0.16, 0.27]);
+        break;
+      case 'excavated':
+        addPlate(torsoGroup, [0.62, 0.14, 0.5], [0, 0.3, -0.18]);
+        for (let i = 0; i < 5; i++) addSpike(torsoGroup, (i - 2) * 0.14, 0.28, -0.28, 0.12);
+        addPlate(leftArm, [0.28, 0.2, 0.32], [0, -0.04, 0.38]);
+        addPlate(rightArm, [0.28, 0.2, 0.32], [0, -0.04, 0.38]);
+        break;
+      case 'abomination':
+        bodyModel.scale.set(2.1, 1.95, 1.8);
+        headMesh.scale.set(1.2, 1.16, 1.16);
+        leftArm.scale.set(2.5, 2.4, 2.1);
+        rightArm.scale.set(2.5, 2.4, 2.1);
+        leftLeg.scale.set(2.0, 1.9, 1.8);
+        rightLeg.scale.set(2.0, 1.9, 1.8);
+        addSecondArm(-1, 0.26, -0.12, 1.0);
+        addSecondArm(1, 0.26, -0.12, 1.0);
+        addSecondArm(-1, -0.18, -0.12, 0.82);
+        addSecondArm(1, -0.18, -0.12, 0.82);
+        for (let i = 0; i < 8; i++) addSpike(torsoGroup, (i - 3.5) * 0.18, 0.42 + (i % 2) * 0.16, -0.3, 0.22);
+        break;
+      case 'butcher':
+        bodyModel.scale.set(1.95, 1.8, 1.75);
+        headMesh.scale.set(0.9, 0.9, 0.9);
+        rightArm.scale.set(2.2, 2.2, 1.8);
+        // Huge cleaver assembly on the right arm; separate rectangular blade,
+        // spine and grip detail read clearly from the isometric camera.
+        addPlate(rightArm, [0.24, 0.3, 0.28], [0, -0.02, 0.38]);
+        addPlate(rightArm, [0.82, 0.16, 0.5], [0, -0.06, 0.68]);
+        addPlate(rightArm, [0.16, 0.88, 0.5], [0.32, -0.34, 0.68]);
+        addPlate(rightArm, [0.08, 0.72, 0.14], [-0.28, -0.34, 0.68]);
+        addPlate(torsoGroup, [0.9, 0.72, 0.12], [0, 0.04, 0.25]);
+        break;
+      case 'nest_mother':
+        bodyModel.scale.set(2.1, 1.45, 2.0);
+        leftLeg.scale.set(1.1, 0.65, 1.2);
+        rightLeg.scale.set(1.1, 0.65, 1.2);
+        addPlate(torsoGroup, [1.5, 0.9, 1.3], [0, -0.72, -0.18]);
+        for (let i = 0; i < 6; i++) {
+          const side = i % 2 === 0 ? -1 : 1;
+          addPlate(torsoGroup, [0.34, 0.34, 0.34], [side * (0.58 + Math.floor(i / 2) * 0.12), -0.56 + Math.floor(i / 2) * 0.24, 0.38]);
+          addTentacle(torsoGroup, side * (0.62 + Math.floor(i / 2) * 0.12), -0.34 + Math.floor(i / 2) * 0.18, -0.35, 0.95, side * 0.5);
+        }
+        break;
+      case 'juggernaut_prime':
+        bodyModel.scale.set(2.45, 2.2, 2.2);
+        headMesh.scale.set(0.86, 0.9, 0.86);
+        leftArm.scale.set(2.5, 2.4, 2.0);
+        rightArm.scale.set(2.5, 2.4, 2.0);
+        leftLeg.scale.set(2.2, 2.0, 1.9);
+        rightLeg.scale.set(2.2, 2.0, 1.9);
+        addPlate(torsoGroup, [1.4, 1.0, 0.8], [0, 0.05, 0.28]);
+        addPlate(torsoGroup, [0.86, 0.64, 0.66], [-0.76, 0.5, 0.02]);
+        addPlate(torsoGroup, [0.86, 0.64, 0.66], [0.76, 0.5, 0.02]);
+        addPlate(torsoGroup, [1.05, 0.22, 0.72], [0, 0.58, -0.08]);
+        addPlate(headMesh, [0.68, 0.18, 0.18], [0, 0.22, 0.26]);
+        break;
+      case 'hollow':
+        bodyModel.scale.set(1.48, 1.82, 1.35);
+        headMesh.scale.set(0.86, 1.12, 0.86);
+        leftArm.scale.set(0.72, 1.6, 2.2);
+        rightArm.scale.set(0.72, 1.6, 2.2);
+        leftLeg.scale.set(0.72, 1.8, 0.8);
+        rightLeg.scale.set(0.72, 1.8, 0.8);
+        addPlate(torsoGroup, [0.12, 0.68, 0.12], [-0.22, 0.0, 0.22]);
+        addPlate(torsoGroup, [0.12, 0.68, 0.12], [0.22, 0.0, 0.22]);
+        addPlate(headMesh, [0.18, 0.5, 0.22], [0, -0.24, 0.3]);
+        addClaws(leftArm, accentMat);
+        addClaws(rightArm, accentMat);
+        break;
+    }
+
+    bodyModel.scale.multiply(new THREE.Vector3(def.widthScale, def.heightScale, def.widthScale));
     root.position.set(x, 0, z);
     this.group.add(root);
 
