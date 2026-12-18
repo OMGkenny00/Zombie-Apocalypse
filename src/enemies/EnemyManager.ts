@@ -723,8 +723,12 @@ export class EnemyManager {
           const totalInverseMass = joint.a.inverseMass + joint.b.inverseMass;
           if (totalInverseMass <= 0) continue;
           const correction = delta.multiplyScalar(0.86 / distance);
-          joint.a.object.position.addScaledVector(correction, joint.a.inverseMass / totalInverseMass);
-          joint.b.object.position.addScaledVector(correction, -joint.b.inverseMass / totalInverseMass);
+          const correctionA = correction.clone().multiplyScalar(joint.a.inverseMass / totalInverseMass);
+          const correctionB = correction.clone().multiplyScalar(-joint.b.inverseMass / totalInverseMass);
+          joint.a.object.position.add(correctionA);
+          joint.a.previousPosition.add(correctionA);
+          joint.b.object.position.add(correctionB);
+          joint.b.previousPosition.add(correctionB);
         }
       }
 
