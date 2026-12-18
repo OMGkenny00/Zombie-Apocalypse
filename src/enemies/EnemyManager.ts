@@ -244,10 +244,60 @@ export class EnemyManager {
     };
 
     const addClaws = (arm: THREE.Mesh, material: THREE.Material): void => {
-      for (let finger = 0; finger < 3; finger++) {
-        detail(arm, [0.07, 0.08, 0.22], [-0.11 + finger * 0.11, -0.02, 0.34], material);
+      for (let finger = 0; finger < 4; finger++) {
+        detail(arm, [0.055, 0.075, 0.2], [-0.12 + finger * 0.08, -0.035, 0.35], material);
+      }
+      detail(arm, [0.08, 0.075, 0.16], [0.19, -0.015, 0.28], material, [0, 0, -0.45]);
+    };
+
+    const addFoot = (leg: THREE.Mesh, width = 0.3, length = 0.42): void => {
+      detail(leg, [width, 0.2, length], [0, -0.22, 0.14], torsoMat);
+      detail(leg, [width * 0.94, 0.08, length * 0.48], [0, -0.3, 0.2], accentMat);
+    };
+
+    const addRaggedHem = (parent: THREE.Object3D, y: number, width: number): void => {
+      for (let i = 0; i < 5; i++) {
+        const x = (i - 2) * width * 0.19;
+        detail(parent, [width * 0.16, 0.22 + (i % 2) * 0.12, 0.08], [x, y - (i % 2) * 0.06, 0.21], torsoMat, [0, 0, (i % 2 ? 1 : -1) * 0.12]);
       }
     };
+
+    // All models share a readable, modular humanoid construction. The existing
+    // ragdoll anchors remain the primary six segments; child meshes follow the
+    // parent segment until the per-part physics pass adds independent joints.
+    const pelvis = detail(torsoGroup, [0.48, 0.34, 0.34], [0, -0.42, 0.015], torsoMat);
+    pelvis.name = 'PelvisBlock';
+    const neck = detail(torsoGroup, [0.2, 0.2, 0.2], [0, 0.42, 0.02], skinMat);
+    neck.name = 'NeckBlock';
+    detail(torsoGroup, [0.56, 0.12, 0.4], [0, 0.28, 0.015], torsoMat);
+    detail(torsoGroup, [0.52, 0.1, 0.39], [0, -0.28, 0.015], torsoMat);
+    // Torn shirt panels and a dark undershirt create readable layered clothing.
+    detail(torsoGroup, [0.18, 0.42, 0.035], [-0.18, 0.0, 0.205], accentMat);
+    detail(torsoGroup, [0.14, 0.3, 0.035], [0.19, -0.03, 0.205], accentMat);
+    addRaggedHem(torsoGroup, -0.34, 0.62);
+
+    // Head construction: separate block jaw, brow and cheek plates.
+    const jaw = detail(headMesh, [0.34, 0.18, 0.3], [0, -0.2, 0.035], skinMat);
+    jaw.name = 'JawBlock';
+    detail(headMesh, [0.58, 0.1, 0.14], [0, 0.15, 0.22], torsoMat);
+    detail(headMesh, [0.14, 0.1, 0.09], [-0.16, 0.04, 0.26], accentMat);
+    detail(headMesh, [0.14, 0.1, 0.09], [0.16, 0.04, 0.26], accentMat);
+    detail(headMesh, [0.08, 0.08, 0.06], [0, -0.11, 0.2], eyeMat);
+
+    // Segmented forearms, square palms, fingers, shins and oversized shoes.
+    for (const arm of [leftArm, rightArm]) {
+      detail(arm, [0.2, 0.2, 0.32], [0, 0, 0.29], skinMat);
+      detail(arm, [0.24, 0.22, 0.22], [0, -0.015, 0.53], skinMat);
+      for (let finger = 0; finger < 3; finger++) {
+        detail(arm, [0.055, 0.1, 0.16], [-0.07 + finger * 0.07, -0.12, 0.68], skinMat);
+      }
+      detail(arm, [0.07, 0.08, 0.16], [0.16, -0.03, 0.61], skinMat, [0, 0, -0.4]);
+    }
+    for (const leg of [leftLeg, rightLeg]) {
+      detail(leg, [0.2, 0.24, 0.22], [0, -0.13, 0], torsoMat);
+      detail(leg, [0.18, 0.3, 0.2], [0, -0.34, 0], skinMat);
+      addFoot(leg);
+    }
 
     // Shared anatomical base, with class-specific block parts attached to the
     // torso/head/limb segments so they remain attached when the common ragdoll starts.
