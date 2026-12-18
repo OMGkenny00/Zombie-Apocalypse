@@ -10,6 +10,7 @@ interface Particle {
   gravity: number;
   scaleStart: number;
   scaleEnd: number;
+  bloodDrop: boolean;
   active: boolean;
 }
 
@@ -30,14 +31,23 @@ export class ParticleManager {
 
   private sharedBoxGeo = new THREE.BoxGeometry(1, 1, 1);
   private sharedRingGeo = new THREE.RingGeometry(0.6, 1.0, 20);
-  private bloodSplatGeo = new THREE.CircleGeometry(0.5, 9);
+  private bloodSplatGeo = new THREE.CircleGeometry(0.5, 32);
   private bloodSplats: THREE.Mesh[] = [];
+  private bloodTextures: THREE.CanvasTexture[] = [];
+  private readonly upVector = new THREE.Vector3(0, 1, 0);
+  private readonly bloodDirection = new THREE.Vector3();
+  private sharedBloodGeo = new THREE.SphereGeometry(0.5, 7, 5);
 
   constructor(private scene: THREE.Scene, maxParticles = 180) {
     this.group.name = 'Particles';
     this.scene.add(this.group);
     this.sharedRingGeo.rotateX(-Math.PI / 2);
     this.bloodSplatGeo.rotateX(-Math.PI / 2);
+    this.bloodTextures = [
+      this.createBloodTexture(17),
+      this.createBloodTexture(41),
+      this.createBloodTexture(83),
+    ];
 
     for (let i = 0; i < maxParticles; i++) {
       const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1 });
@@ -54,6 +64,7 @@ export class ParticleManager {
         gravity: 0,
         scaleStart: 0.1,
         scaleEnd: 0.01,
+        bloodDrop: false,
         active: false,
       });
     }
@@ -81,6 +92,82 @@ export class ParticleManager {
     this.scene.add(this.muzzleLight);
   }
 
+  private createBloodTexture(seed: number): THREE.CanvasTexture {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const context = canvas.getContext('2d');
+    if (!context) return new THREE.CanvasTexture(canvas);
+
+    let state = seed >>> 0;
+    const random = (): number => {
+      state = (state * 1664525 + 1013904223) >>> 0;
+      return state / 0x100000000;
+    };
+
+    const cx = 64;
+    const cy = 64;
+    const gradient = context.createRadialGradient(cx, cy, 5, cx, cy, 61);
+    gradient.addColorStop(0, 'rgba(48, 2, 8, 0.98)');
+    gradient.addColorStop(0.34, 'rgba(91, 6, 15, 0.96)');
+    gradient.addColorStop(0.7, 'rgba(126, 15, 24, 0.88)');
+    gradient.addColorStop(1, 'rgba(65, 4, 10, 0.0)');
+
+    context.save();
+    context.fillStyle = gradient;
+    context.beginPath();
+    const points = 36;
+    for (let i = 0; i < points; i++) {
+      const angle = (i / points) * Math.PI * 2;
+      const radius = 35 + random() * 25;
+      const x = cx + Math.cos(angle) * radius;
+      const y = cy + Math.sin(angle) * radius;
+      if (i === 0) context.moveTo(x, y);
+      else context.lineTo(x, y);
+    }
+    context.closePath();
+    context.fill();
+
+    for (let i = 0; i < 7; i++) {
+      const angle = random() * Math.PI * 2;
+      const radius = 23 + random() * 32;
+      const x = cx + Math.cos(angle) * radius;
+      const y = cy + Math.sin(angle) * radius;
+      context.fillStyle = i % 2 === 0
+        ? 'rgba(105, 7, 17, 0.72)'
+        : 'rgba(65, 3, 9, 0.58)';
+      context.beginPath();
+      context.ellipse(x, y, 3 + random() * 8, 2 + random() * 6, angle, 0, Math.PI * 2);
+      context.fill();
+    }
+
+    const pool = context.createRadialGradient(cx - 5, cy - 4, 2, cx, cy, 31);
+    pool.addColorStop(0, 'rgba(36, 1, 5, 0.7)');
+    pool.addColorStop(0.7, 'rgba(75, 3, 10, 0.38)');
+    pool.addColorStop(1, 'rgba(75, 3, 10, 0)');
+    context.fillStyle = pool;
+    context.beginPath();
+    context.ellipse(cx, cy, 31 + random() * 8, 19 + random() * 8, random() * Math.PI, 0, Math.PI * 2);
+    context.fill();
+
+    for (let i = 0; i < 11; i++) {
+      const angle = random() * Math.PI * 2;
+      const radius = 43 + random() * 19;
+      const x = cx + Math.cos(angle) * radius;
+      const y = cy + Math.sin(angle) * radius;
+      context.fillStyle = 'rgba(76, 4, 11, 0.78)';
+      context.beginPath();
+      context.ellipse(x, y, 1.2 + random() * 2.6, 1 + random() * 2, angle, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.restore();
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.needsUpdate = true;
+    return texture;
+  }
+
   private spawnParticle(
     x: number,
     y: number,
@@ -93,6 +180,7 @@ export class ParticleManager {
     scaleStart: number,
     scaleEnd: number,
     gravity = 16,
+    bloodDrop = false,
   ): void {
     for (let i = 0; i < this.pool.length; i++) {
       const p = this.pool[i];
@@ -106,9 +194,12 @@ export class ParticleManager {
         p.gravity = gravity;
         p.scaleStart = scaleStart;
         p.scaleEnd = scaleEnd;
+        p.bloodDrop = bloodDrop;
 
+        p.mesh.geometry = bloodDrop ? this.sharedBloodGeo : this.sharedBoxGeo;
         p.mesh.position.set(x, y, z);
-        p.mesh.scale.setScalar(scaleStart);
+        if (bloodDrop) p.mesh.scale.set(scaleStart * 0.68, scaleStart * 1.35, scaleStart * 0.68);
+        else p.mesh.scale.setScalar(scaleStart);
         p.mesh.rotation.set(Math.random() * 3, Math.random() * 3, 0);
         const mat = p.mesh.material as THREE.MeshBasicMaterial;
         mat.color.set(colorHex);
@@ -160,47 +251,109 @@ export class ParticleManager {
         isHeadshot ? 0.19 : 0.13,
         0.03,
         18,
+        true,
       );
     }
   }
 
-  spawnBloodSplat(x: number, z: number, scale = 1): void {
-    const count = 2 + Math.floor(Math.random() * 3);
-    const bloodColors = ['#5b0d16', '#7f1d1d', '#991b1b', '#450a0a'];
+  private addBloodDecal(
+    x: number,
+    z: number,
+    scaleX: number,
+    scaleZ: number,
+    rotation: number,
+    opacity = 0.88,
+  ): void {
+    const texture = this.bloodTextures[Math.floor(Math.random() * this.bloodTextures.length)];
+    const material = new THREE.MeshBasicMaterial({
+      map: texture,
+      color: 0xffffff,
+      transparent: true,
+      opacity,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+      toneMapped: false,
+    });
+    const splat = new THREE.Mesh(this.bloodSplatGeo, material);
+    splat.position.set(x, 0.046 + Math.random() * 0.003, z);
+    splat.rotation.y = rotation;
+    splat.scale.set(scaleX, 1, scaleZ);
+    splat.renderOrder = 2;
+    this.group.add(splat);
+    this.bloodSplats.push(splat);
 
-    for (let i = 0; i < count; i++) {
-      const size = scale * (0.55 + Math.random() * 0.75);
-      const material = new THREE.MeshBasicMaterial({
-        color: bloodColors[Math.floor(Math.random() * bloodColors.length)],
-        transparent: true,
-        opacity: 0.72 + Math.random() * 0.18,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
-      });
-      const splat = new THREE.Mesh(this.bloodSplatGeo, material);
-      splat.position.set(
-        x + (Math.random() - 0.5) * scale * 0.75,
-        0.045 + i * 0.001,
-        z + (Math.random() - 0.5) * scale * 0.75,
-      );
-      splat.rotation.y = Math.random() * Math.PI * 2;
-      splat.scale.set(
-        size * (0.72 + Math.random() * 0.55),
-        1,
-        size * (0.45 + Math.random() * 0.5),
-      );
-      splat.renderOrder = 2;
-      this.group.add(splat);
-      this.bloodSplats.push(splat);
-    }
-
-    while (this.bloodSplats.length > 120) {
+    while (this.bloodSplats.length > 190) {
       const oldest = this.bloodSplats.shift()!;
       this.group.remove(oldest);
       (oldest.material as THREE.Material).dispose();
+    }
+  }
+
+  spawnBloodSplat(x: number, z: number, scale = 1): void {
+    const angle = Math.random() * Math.PI * 2;
+    const mainScale = scale * (0.72 + Math.random() * 0.34);
+    this.addBloodDecal(
+      x + (Math.random() - 0.5) * scale * 0.16,
+      z + (Math.random() - 0.5) * scale * 0.16,
+      mainScale * (0.68 + Math.random() * 0.2),
+      mainScale * (0.82 + Math.random() * 0.28),
+      angle,
+      0.86 + Math.random() * 0.1,
+    );
+
+    // Smaller satellite stains make impacts look less like a perfect stamp.
+    const satelliteCount = 1 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < satelliteCount; i++) {
+      const offsetAngle = angle + (Math.random() - 0.5) * Math.PI * 1.6;
+      const distance = scale * (0.22 + Math.random() * 0.42);
+      const size = scale * (0.12 + Math.random() * 0.14);
+      this.addBloodDecal(
+        x + Math.cos(offsetAngle) * distance,
+        z + Math.sin(offsetAngle) * distance,
+        size * (0.7 + Math.random() * 0.5),
+        size * (0.8 + Math.random() * 0.8),
+        Math.random() * Math.PI * 2,
+        0.62 + Math.random() * 0.2,
+      );
+    }
+  }
+
+  spawnBloodTrail(x: number, z: number, dirX: number, dirZ: number, intensity = 1): void {
+    const angle = Math.atan2(dirX, dirZ);
+    const sideX = -dirZ;
+    const sideZ = dirX;
+    const strength = THREE.MathUtils.clamp(intensity, 0.45, 1.2);
+
+    // Broad smear just behind the crawler, followed by smaller broken pools and drops.
+    this.addBloodDecal(
+      x - dirX * 0.34,
+      z - dirZ * 0.34,
+      0.2 * strength,
+      0.56 * strength,
+      angle,
+      0.8,
+    );
+    this.addBloodDecal(
+      x - dirX * 0.62 + sideX * (Math.random() - 0.5) * 0.22,
+      z - dirZ * 0.62 + sideZ * (Math.random() - 0.5) * 0.22,
+      0.1 * strength,
+      0.2 * strength,
+      angle + (Math.random() - 0.5) * 0.5,
+      0.68,
+    );
+    if (Math.random() < 0.72) {
+      const offset = 0.78 + Math.random() * 0.35;
+      this.addBloodDecal(
+        x - dirX * offset + sideX * (Math.random() - 0.5) * 0.42,
+        z - dirZ * offset + sideZ * (Math.random() - 0.5) * 0.42,
+        0.045 + Math.random() * 0.04,
+        0.07 + Math.random() * 0.07,
+        Math.random() * Math.PI * 2,
+        0.64,
+      );
     }
   }
 
@@ -321,7 +474,16 @@ export class ParticleManager {
 
       const t = 1 - p.life / p.maxLife;
       const s = THREE.MathUtils.lerp(p.scaleStart, p.scaleEnd, t);
-      p.mesh.scale.setScalar(s);
+      if (p.bloodDrop) {
+        p.mesh.scale.set(s * 0.68, s * 1.35, s * 0.68);
+        this.bloodDirection.set(p.vx, p.vy, p.vz);
+        if (this.bloodDirection.lengthSq() > 0.05) {
+          this.bloodDirection.normalize();
+          p.mesh.quaternion.setFromUnitVectors(this.upVector, this.bloodDirection);
+        }
+      } else {
+        p.mesh.scale.setScalar(s);
+      }
       (p.mesh.material as THREE.MeshBasicMaterial).opacity = 1 - t;
     }
 
