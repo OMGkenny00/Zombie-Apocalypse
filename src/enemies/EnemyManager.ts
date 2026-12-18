@@ -332,9 +332,8 @@ export class EnemyManager {
         addHair(headMesh, 0.56, 0.2);
         break;
       case 'darkling': {
-        const redGlow = new THREE.MeshBasicMaterial({ color: '#ef4444' });
-        detail(headMesh, [0.23, 0.2, 0.07], [-0.12, 0.04, 0.285], redGlow);
-        detail(headMesh, [0.23, 0.2, 0.07], [0.12, 0.04, 0.285], redGlow);
+        detail(headMesh, [0.23, 0.2, 0.07], [-0.12, 0.04, 0.285], accentMat);
+        detail(headMesh, [0.23, 0.2, 0.07], [0.12, 0.04, 0.285], accentMat);
         detail(headMesh, [0.1, 0.09, 0.05], [-0.12, 0.04, 0.33], eyeMat);
         detail(headMesh, [0.1, 0.09, 0.05], [0.12, 0.04, 0.33], eyeMat);
         break;
