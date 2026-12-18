@@ -18,6 +18,9 @@ export interface EnemyInstance {
   headMesh: THREE.Mesh;
   torsoMat: THREE.MeshStandardMaterial;
   skinMat: THREE.MeshStandardMaterial;
+  accentMat: THREE.MeshStandardMaterial;
+  eyeMat: THREE.Material;
+  shadowMat: THREE.Material;
   x: number;
   z: number;
   vx: number;
@@ -438,6 +441,9 @@ export class EnemyManager {
       headMesh,
       torsoMat,
       skinMat,
+      accentMat,
+      eyeMat,
+      shadowMat,
       x,
       z,
       vx: 0,
@@ -1413,6 +1419,9 @@ export class EnemyManager {
     this.group.remove(e.group);
     e.skinMat.dispose();
     e.torsoMat.dispose();
+    e.accentMat.dispose();
+    e.eyeMat.dispose();
+    e.shadowMat.dispose();
     this.enemies.splice(index, 1);
   }
 
