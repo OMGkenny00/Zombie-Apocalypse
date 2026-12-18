@@ -757,22 +757,31 @@ export class EnemyManager {
       }
     }
 
+    // Group segments once per frame. Avoid scanning every ragdoll for each corpse
+    // as large waves can leave hundreds of bodies on the floor.
+    const segmentsByOwner = new Map<number, RagdollSegment[]>();
+    for (const segment of this.ragdollSegments) {
+      let owned = segmentsByOwner.get(segment.owner.uid);
+      if (!owned) {
+        owned = [];
+        segmentsByOwner.set(segment.owner.uid, owned);
+      }
+      owned.push(segment);
+    }
+
     for (const enemy of this.enemies) {
       if (!enemy.dying) continue;
-      const torso = this.ragdollSegments.find((segment) =>
-        segment.owner.uid === enemy.uid && segment.object === enemy.torsoGroup
-      );
+      const owned = segmentsByOwner.get(enemy.uid);
+      if (!owned) continue;
+      const torso = owned.find((segment) => segment.object === enemy.torsoGroup);
       if (!torso) continue;
 
       enemy.x = torso.object.position.x;
       enemy.z = torso.object.position.z;
       let maxSegmentSpeed = 0;
       let maxAngularSpeed = 0;
-      let count = 0;
 
-      for (const segment of this.ragdollSegments) {
-        if (segment.owner.uid !== enemy.uid) continue;
-        count++;
+      for (const segment of owned) {
         maxSegmentSpeed = Math.max(
           maxSegmentSpeed,
           segment.object.position.distanceTo(segment.previousPosition) / Math.max(dt, 1e-4),
@@ -792,7 +801,7 @@ export class EnemyManager {
           torsoRotationX: torso.object.rotation.x,
           torsoRotationZ: torso.object.rotation.z,
           maxSegmentSpeed,
-          segmentCount: count,
+          segmentCount: owned.length,
         });
       }
 
