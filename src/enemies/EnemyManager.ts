@@ -17,6 +17,7 @@ export interface EnemyInstance {
   rightArm: THREE.Mesh;
   headMesh: THREE.Mesh;
   torsoMat: THREE.MeshStandardMaterial;
+  pantsMat: THREE.MeshStandardMaterial;
   skinMat: THREE.MeshStandardMaterial;
   accentMat: THREE.MeshStandardMaterial;
   eyeMat: THREE.Material;
@@ -89,10 +90,10 @@ export class EnemyManager {
   private nextUid = 1;
 
   // Shared base geometries for performance
-  private legGeo = new THREE.BoxGeometry(0.22, 0.56, 0.24);
-  private armGeo = new THREE.BoxGeometry(0.18, 0.18, 0.58);
-  private torsoGeo = new THREE.BoxGeometry(0.6, 0.66, 0.36);
-  private headGeo = new THREE.BoxGeometry(0.5, 0.5, 0.5);
+  private legGeo = new THREE.BoxGeometry(0.24, 0.78, 0.28);
+  private armGeo = new THREE.BoxGeometry(0.2, 0.22, 0.78);
+  private torsoGeo = new THREE.BoxGeometry(0.62, 0.86, 0.4);
+  private headGeo = new THREE.BoxGeometry(0.44, 0.44, 0.44);
   private eyeGeo = new THREE.BoxGeometry(0.1, 0.08, 0.06);
   private detailBoxGeo = new THREE.BoxGeometry(1, 1, 1);
   private shadowGeo = new THREE.CircleGeometry(0.5, 14);
@@ -123,8 +124,8 @@ export class EnemyManager {
     // Apply yaw after the prone rotation so crawlers still face the player.
     bodyPivot.rotation.order = 'YXZ';
     const bodyModel = new THREE.Group();
-    bodyPivot.position.y = 0.92 * def.heightScale;
-    bodyModel.position.y = -0.92 * def.heightScale;
+    bodyPivot.position.y = 1.18 * def.heightScale;
+    bodyModel.position.y = -1.18 * def.heightScale;
     bodyPivot.add(bodyModel);
 
     const skinMat = new THREE.MeshStandardMaterial({
@@ -136,6 +137,11 @@ export class EnemyManager {
       color: def.clothColor,
       roughness: 0.88,
       metalness: 0.08,
+    });
+    const pantsMat = new THREE.MeshStandardMaterial({
+      color: def.pantsColor,
+      roughness: 0.9,
+      metalness: 0.02,
     });
     const accentMat = new THREE.MeshStandardMaterial({
       color: def.accentColor,
@@ -164,17 +170,17 @@ export class EnemyManager {
     root.add(bodyPivot);
 
     // Legs
-    const leftLeg = new THREE.Mesh(this.legGeo, torsoMat);
-    leftLeg.position.set(-0.15, 0.32, 0);
+    const leftLeg = new THREE.Mesh(this.legGeo, pantsMat);
+    leftLeg.position.set(-0.15, 0.48, 0);
     leftLeg.castShadow = true;
     const rightLeg = new THREE.Mesh(this.legGeo, torsoMat);
-    rightLeg.position.set(0.15, 0.32, 0);
+    rightLeg.position.set(0.15, 0.48, 0);
     rightLeg.castShadow = true;
     bodyModel.add(leftLeg, rightLeg);
 
     // Torso and class-specific chest pieces share a single rigid core for ragdolling.
     const torsoGroup = new THREE.Group();
-    torsoGroup.position.y = 0.92;
+    torsoGroup.position.y = 1.18;
     const torso = new THREE.Mesh(this.torsoGeo, torsoMat);
     torso.position.y = 0;
     torso.castShadow = true;
@@ -200,7 +206,7 @@ export class EnemyManager {
 
     // Head + glowing eyes
     const headMesh = new THREE.Mesh(this.headGeo, skinMat);
-    headMesh.position.set(0, 1.5, 0);
+    headMesh.position.set(0, 2.02, 0);
     headMesh.castShadow = true;
     const eyeL = new THREE.Mesh(this.eyeGeo, eyeMat);
     eyeL.position.set(-0.12, 0.04, 0.24);
@@ -211,10 +217,10 @@ export class EnemyManager {
 
     // Outstretched zombie arms
     const leftArm = new THREE.Mesh(this.armGeo, skinMat);
-    leftArm.position.set(-0.39, 1.06, 0.28);
+    leftArm.position.set(-0.39, 1.48, 0.28);
     leftArm.castShadow = true;
     const rightArm = new THREE.Mesh(this.armGeo, skinMat);
-    rightArm.position.set(0.39, 1.06, 0.28);
+    rightArm.position.set(0.39, 1.48, 0.28);
     rightArm.castShadow = true;
     bodyModel.add(leftArm, rightArm);
 
@@ -251,8 +257,8 @@ export class EnemyManager {
     };
 
     const addFoot = (leg: THREE.Mesh, width = 0.3, length = 0.42): void => {
-      detail(leg, [width, 0.2, length], [0, -0.22, 0.14], torsoMat);
-      detail(leg, [width * 0.94, 0.08, length * 0.48], [0, -0.3, 0.2], accentMat);
+      detail(leg, [width, 0.2, length], [0, -0.48, 0.14], pantsMat);
+      detail(leg, [width * 0.94, 0.08, length * 0.48], [0, -0.56, 0.2], accentMat);
     };
 
     const addRaggedHem = (parent: THREE.Object3D, y: number, width: number): void => {
@@ -265,7 +271,7 @@ export class EnemyManager {
     // All models share a readable, modular humanoid construction. The existing
     // ragdoll anchors remain the primary six segments; child meshes follow the
     // parent segment until the per-part physics pass adds independent joints.
-    const pelvis = detail(torsoGroup, [0.48, 0.34, 0.34], [0, -0.42, 0.015], torsoMat);
+    const pelvis = detail(torsoGroup, [0.48, 0.34, 0.34], [0, -0.42, 0.015], pantsMat);
     pelvis.name = 'PelvisBlock';
     const neck = detail(torsoGroup, [0.2, 0.2, 0.2], [0, 0.42, 0.02], skinMat);
     neck.name = 'NeckBlock';
@@ -294,8 +300,8 @@ export class EnemyManager {
       detail(arm, [0.07, 0.08, 0.16], [0.16, -0.03, 0.61], skinMat, [0, 0, -0.4]);
     }
     for (const leg of [leftLeg, rightLeg]) {
-      detail(leg, [0.2, 0.24, 0.22], [0, -0.13, 0], torsoMat);
-      detail(leg, [0.18, 0.3, 0.2], [0, -0.34, 0], skinMat);
+      detail(leg, [0.2, 0.24, 0.22], [0, -0.13, 0], pantsMat);
+      detail(leg, [0.18, 0.3, 0.2], [0, -0.34, 0], pantsMat);
       addFoot(leg);
     }
 
@@ -763,7 +769,7 @@ export class EnemyManager {
         break;
     }
 
-    bodyModel.scale.set(def.widthScale, def.heightScale, def.widthScale);
+    bodyModel.scale.set(def.widthScale, def.heightScale * 1.12, def.widthScale);
     root.position.set(x, 0, z);
     this.group.add(root);
 
@@ -780,6 +786,7 @@ export class EnemyManager {
       rightArm,
       headMesh,
       torsoMat,
+      pantsMat,
       skinMat,
       accentMat,
       eyeMat,
@@ -1759,6 +1766,7 @@ export class EnemyManager {
     this.group.remove(e.group);
     e.skinMat.dispose();
     e.torsoMat.dispose();
+    e.pantsMat.dispose();
     e.accentMat.dispose();
     e.eyeMat.dispose();
     e.shadowMat.dispose();
