@@ -7,6 +7,7 @@ import {
   GameSettings,
   HUDState,
   PersistentSaveData,
+  TestFacilityHUDState,
 } from './core/GameState';
 import { ShopCatalogItem } from './economy/ShopManager';
 import { ConnectedControllerInfo, InputDeviceMode } from './input/InputTypes';
@@ -16,6 +17,7 @@ import { MainMenu } from './ui/MainMenu';
 import { PauseMenu } from './ui/PauseMenu';
 import { SettingsMenu } from './ui/SettingsMenu';
 import { ShopUI } from './ui/ShopUI';
+import { TestFacilityPanel } from './ui/TestFacilityPanel';
 
 const DISCONNECTED_INFO: ConnectedControllerInfo = {
   connected: false,
@@ -32,6 +34,7 @@ export default function App() {
 
   const [eventBus, setEventBus] = useState<EventBus | null>(null);
   const [hud, setHud] = useState<HUDState | null>(null);
+  const [testFacility, setTestFacility] = useState<TestFacilityHUDState | null>(null);
   const [settings, setSettings] = useState<GameSettings>(DEFAULT_SETTINGS);
   const [saveData, setSaveData] = useState<PersistentSaveData | null>(null);
   const [shopItems, setShopItems] = useState<ShopCatalogItem[]>([]);
@@ -53,6 +56,8 @@ export default function App() {
     setSaveData({ ...game.saveSystem.getData() });
     setInputMode(game.input.getDeviceMode());
     setControllerInfo(game.input.getControllerInfo());
+
+    const unsubTest = game.events.on('test:state', (payload) => setTestFacility(payload));
 
     const unsubHud = game.events.on('hud:update', (payload) => {
       const nextHud = payload as HUDState;
@@ -99,6 +104,7 @@ export default function App() {
 
     return () => {
       unsubHud();
+      unsubTest();
       unsubDevice();
       unsubCtrl();
       unsubDamage();
@@ -115,6 +121,11 @@ export default function App() {
   const handlePlay = () => {
     setShowSettings(false);
     gameRef.current?.startNewGame();
+  };
+
+  const handleTestFacility = () => {
+    setShowSettings(false);
+    gameRef.current?.startTestLevel();
   };
 
   const handleUpdateSettings = (partial: Partial<GameSettings>) => {
@@ -145,11 +156,12 @@ export default function App() {
           bindings={settings.controller.bindings}
           disabled={showSettings}
           onPlay={handlePlay}
+          onTestFacility={handleTestFacility}
           onOpenSettings={() => setShowSettings(true)}
         />
       )}
 
-      {hud && (phase === 'playing' || phase === 'shop' || phase === 'paused') && (
+      {hud && (phase === 'playing' || phase === 'testing' || phase === 'shop' || phase === 'paused') && (
         <HUD
           hud={hud}
           bindings={settings.controller.bindings}
@@ -157,6 +169,18 @@ export default function App() {
           onSwitchWeapon={(id) => gameRef.current?.switchWeapon(id)}
           onPause={() => gameRef.current?.pauseGame()}
           onReload={() => gameRef.current?.weapons.startReload()}
+        />
+      )}
+
+      {hud && phase === 'testing' && testFacility && (
+        <TestFacilityPanel
+          state={testFacility}
+          events={eventBus}
+          inputMode={inputMode}
+          onSelectRoom={(index) => gameRef.current?.selectTestRoom(index)}
+          onSpawn={() => gameRef.current?.spawnTestSpecimen()}
+          onDownload={() => gameRef.current?.downloadTestLog()}
+          onExit={() => gameRef.current?.returnToMainMenu()}
         />
       )}
 
