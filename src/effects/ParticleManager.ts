@@ -329,30 +329,30 @@ export class ParticleManager {
 
     // Broad smear just behind the crawler, followed by smaller broken pools and drops.
     this.addBloodDecal(
-      x - dirX * 0.34,
-      z - dirZ * 0.34,
-      0.2 * strength,
-      0.56 * strength,
+      x - dirX * 0.38,
+      z - dirZ * 0.38,
+      0.42 * strength,
+      0.74 * strength,
       angle,
-      0.8,
+      0.84,
     );
     this.addBloodDecal(
-      x - dirX * 0.62 + sideX * (Math.random() - 0.5) * 0.22,
-      z - dirZ * 0.62 + sideZ * (Math.random() - 0.5) * 0.22,
-      0.1 * strength,
-      0.2 * strength,
+      x - dirX * 0.72 + sideX * (Math.random() - 0.5) * 0.42,
+      z - dirZ * 0.72 + sideZ * (Math.random() - 0.5) * 0.42,
+      0.24 * strength,
+      0.34 * strength,
       angle + (Math.random() - 0.5) * 0.5,
-      0.68,
+      0.74,
     );
-    if (Math.random() < 0.72) {
-      const offset = 0.78 + Math.random() * 0.35;
+    if (Math.random() < 0.86) {
+      const offset = 0.9 + Math.random() * 0.42;
       this.addBloodDecal(
-        x - dirX * offset + sideX * (Math.random() - 0.5) * 0.42,
-        z - dirZ * offset + sideZ * (Math.random() - 0.5) * 0.42,
-        0.045 + Math.random() * 0.04,
+        x - dirX * offset + sideX * (Math.random() - 0.5) * 0.72,
+        z - dirZ * offset + sideZ * (Math.random() - 0.5) * 0.72,
         0.07 + Math.random() * 0.07,
+        0.09 + Math.random() * 0.1,
         Math.random() * Math.PI * 2,
-        0.64,
+        0.68,
       );
     }
   }
