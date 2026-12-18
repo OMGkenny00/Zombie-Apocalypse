@@ -21,6 +21,7 @@ export interface EnemyDefinition {
   scoreReward: number;
   skinColor: string;
   clothColor: string;
+  pantsColor: string;
   accentColor: string;
   eyeColor: string;
   explodesOnDeath: boolean;
