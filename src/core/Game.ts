@@ -193,6 +193,8 @@ export class Game {
   startNextWaveFromShop(): void {
     if (this.phase !== 'shop') return;
     this.audio.playUIClick();
+    this.enemies.clearCorpses();
+    this.particles.clearBloodSplats();
     this.scavengedCratesThisWave.clear();
     this.phase = 'playing';
     this.syncInputMenuMode();
@@ -606,6 +608,7 @@ export class Game {
     }
 
     if (this.phase === 'shop') {
+      this.enemies.updateCorpses(dt);
       this.particles.update(dt);
       this.cameraController.update(dt);
       this.input.endFrame();

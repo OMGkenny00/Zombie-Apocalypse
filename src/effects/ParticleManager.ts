@@ -30,11 +30,14 @@ export class ParticleManager {
 
   private sharedBoxGeo = new THREE.BoxGeometry(1, 1, 1);
   private sharedRingGeo = new THREE.RingGeometry(0.6, 1.0, 20);
+  private bloodSplatGeo = new THREE.CircleGeometry(0.5, 9);
+  private bloodSplats: THREE.Mesh[] = [];
 
   constructor(private scene: THREE.Scene, maxParticles = 180) {
     this.group.name = 'Particles';
     this.scene.add(this.group);
     this.sharedRingGeo.rotateX(-Math.PI / 2);
+    this.bloodSplatGeo.rotateX(-Math.PI / 2);
 
     for (let i = 0; i < maxParticles; i++) {
       const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1 });
@@ -159,6 +162,54 @@ export class ParticleManager {
         18,
       );
     }
+  }
+
+  spawnBloodSplat(x: number, z: number, scale = 1): void {
+    const count = 2 + Math.floor(Math.random() * 3);
+    const bloodColors = ['#5b0d16', '#7f1d1d', '#991b1b', '#450a0a'];
+
+    for (let i = 0; i < count; i++) {
+      const size = scale * (0.55 + Math.random() * 0.75);
+      const material = new THREE.MeshBasicMaterial({
+        color: bloodColors[Math.floor(Math.random() * bloodColors.length)],
+        transparent: true,
+        opacity: 0.72 + Math.random() * 0.18,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      });
+      const splat = new THREE.Mesh(this.bloodSplatGeo, material);
+      splat.position.set(
+        x + (Math.random() - 0.5) * scale * 0.75,
+        0.045 + i * 0.001,
+        z + (Math.random() - 0.5) * scale * 0.75,
+      );
+      splat.rotation.y = Math.random() * Math.PI * 2;
+      splat.scale.set(
+        size * (0.72 + Math.random() * 0.55),
+        1,
+        size * (0.45 + Math.random() * 0.5),
+      );
+      splat.renderOrder = 2;
+      this.group.add(splat);
+      this.bloodSplats.push(splat);
+    }
+
+    while (this.bloodSplats.length > 120) {
+      const oldest = this.bloodSplats.shift()!;
+      this.group.remove(oldest);
+      (oldest.material as THREE.Material).dispose();
+    }
+  }
+
+  clearBloodSplats(): void {
+    for (const splat of this.bloodSplats) {
+      this.group.remove(splat);
+      (splat.material as THREE.Material).dispose();
+    }
+    this.bloodSplats.length = 0;
   }
 
   spawnWallSparks(x: number, y: number, z: number): void {
@@ -299,5 +350,6 @@ export class ParticleManager {
       r.active = false;
       r.mesh.visible = false;
     }
+    this.clearBloodSplats();
   }
 }
