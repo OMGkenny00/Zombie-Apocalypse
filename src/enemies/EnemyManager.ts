@@ -18,6 +18,7 @@ export interface EnemyInstance {
   headMesh: THREE.Mesh;
   torsoMat: THREE.MeshStandardMaterial;
   pantsMat: THREE.MeshStandardMaterial;
+  armorMat: THREE.MeshStandardMaterial;
   skinMat: THREE.MeshStandardMaterial;
   accentMat: THREE.MeshStandardMaterial;
   eyeMat: THREE.Material;
@@ -142,6 +143,11 @@ export class EnemyManager {
       color: def.pantsColor,
       roughness: 0.9,
       metalness: 0.02,
+    });
+    const armorMat = new THREE.MeshStandardMaterial({
+      color: def.id === 'juggernaut_prime' ? '#68676a' : '#55585b',
+      roughness: 0.48,
+      metalness: 0.68,
     });
     const accentMat = new THREE.MeshStandardMaterial({
       color: def.accentColor,
@@ -488,6 +494,12 @@ export class EnemyManager {
       position: [number, number, number],
       rotation: [number, number, number] = [0, 0, 0],
     ): THREE.Mesh => detail(parent, size, position, accentMat, rotation);
+    const addArmorPlate = (
+      parent: THREE.Object3D,
+      size: [number, number, number],
+      position: [number, number, number],
+      rotation: [number, number, number] = [0, 0, 0],
+    ): THREE.Mesh => detail(parent, size, position, armorMat, rotation);
 
     const addSpike = (parent: THREE.Object3D, x: number, y: number, z: number, size = 0.16): void => {
       addPlate(parent, [size, size * 1.8, size], [x, y, z], [0, 0, x < 0 ? 0.28 : -0.28]);
@@ -647,12 +659,12 @@ export class EnemyManager {
         shieldRoot.position.set(0, -0.02, 0.48);
         torsoGroup.add(shieldRoot);
         addPlate(shieldRoot, [0.78, 1.02, 0.18], [0, 0, 0]);
-        addPlate(shieldRoot, [0.9, 0.08, 0.22], [0, 0.5, 0]);
-        addPlate(shieldRoot, [0.9, 0.08, 0.22], [0, -0.5, 0]);
-        addPlate(shieldRoot, [0.08, 0.94, 0.22], [-0.4, 0, 0]);
-        addPlate(shieldRoot, [0.08, 0.94, 0.22], [0.4, 0, 0]);
-        addPlate(shieldRoot, [0.12, 0.52, 0.08], [-0.18, 0, -0.16], [0, 0, -0.1]);
-        addPlate(shieldRoot, [0.12, 0.52, 0.08], [0.18, 0, -0.16], [0, 0, 0.1]);
+        addArmorPlate(shieldRoot, [0.9, 0.08, 0.22], [0, 0.5, 0]);
+        addArmorPlate(shieldRoot, [0.9, 0.08, 0.22], [0, -0.5, 0]);
+        addArmorPlate(shieldRoot, [0.08, 0.94, 0.22], [-0.4, 0, 0]);
+        addArmorPlate(shieldRoot, [0.08, 0.94, 0.22], [0.4, 0, 0]);
+        addArmorPlate(shieldRoot, [0.12, 0.52, 0.08], [-0.18, 0, -0.16], [0, 0, -0.1]);
+        addArmorPlate(shieldRoot, [0.12, 0.52, 0.08], [0.18, 0, -0.16], [0, 0, 0.1]);
         break;
       }
       case 'mutant':
@@ -840,6 +852,7 @@ export class EnemyManager {
       headMesh,
       torsoMat,
       pantsMat,
+      armorMat,
       skinMat,
       accentMat,
       eyeMat,
@@ -1820,6 +1833,7 @@ export class EnemyManager {
     e.skinMat.dispose();
     e.torsoMat.dispose();
     e.pantsMat.dispose();
+    e.armorMat.dispose();
     e.accentMat.dispose();
     e.eyeMat.dispose();
     e.shadowMat.dispose();
