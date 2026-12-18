@@ -976,7 +976,7 @@ export class EnemyManager {
     };
 
     switch (def.id) {
-      case 'standard':
+      case 'walker':
         // The reference base is deliberately plain: square head, separated
         // block joints, long forearms and broad shoes, not a rounded mascot.
         headMesh.scale.set(1.12, 1.12, 1.08);
