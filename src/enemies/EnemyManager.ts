@@ -53,21 +53,33 @@ export interface EnemyInstance {
   ragdollAngularVelocityZ: number;
   ragdollTargetX: number;
   ragdollTargetZ: number;
+  ragdollSettled: boolean;
+  ragdollSampleTimer: number;
 }
 
 interface RagdollSegment {
   owner: EnemyInstance;
   object: THREE.Object3D;
-  localAnchor: THREE.Vector3;
-  velocity: THREE.Vector3;
+  previousPosition: THREE.Vector3;
   angularVelocity: THREE.Vector3;
+  inverseMass: number;
   groundRadius: number;
+}
+
+interface RagdollJoint {
+  owner: EnemyInstance;
+  a: RagdollSegment;
+  b: RagdollSegment;
+  localAnchorA: THREE.Vector3;
+  localAnchorB: THREE.Vector3;
 }
 
 export class EnemyManager {
   private enemies: EnemyInstance[] = [];
   private detachedLimbs: DetachedLimb[] = [];
   private ragdollSegments: RagdollSegment[] = [];
+  private ragdollJoints: RagdollJoint[] = [];
+  private testFocusUid: number | null = null;
   private group = new THREE.Group();
   private grid = new SpatialGrid<EnemyInstance>(3.5);
   private neighborScratch: EnemyInstance[] = [];
@@ -251,9 +263,12 @@ export class EnemyManager {
       ragdollAngularVelocityZ: 0,
       ragdollTargetX: 0,
       ragdollTargetZ: 0,
+      ragdollSettled: false,
+      ragdollSampleTimer: 0.25,
     };
 
     this.enemies.push(inst);
+    this.events.emit('enemy:spawned', { id: def.id, uid: inst.uid, x, z });
     return inst;
   }
 
@@ -283,6 +298,18 @@ export class EnemyManager {
 
     enemy.health -= amount;
     enemy.hitFlashTimer = 0.09;
+    this.events.emit('enemy:damaged', {
+      id: enemy.def.id,
+      uid: enemy.uid,
+      damage: amount,
+      health: Math.max(0, enemy.health),
+      maxHealth: enemy.maxHealth,
+      isCrit,
+      x: enemy.x,
+      z: enemy.z,
+      crawling: enemy.crawling,
+      knockback,
+    });
 
     const effectiveKb = (knockback * (1 - enemy.def.knockbackResistance)) / Math.max(0.6, enemy.def.mass);
     enemy.knockVx += dirX * effectiveKb;
@@ -331,6 +358,14 @@ export class EnemyManager {
     this.group.add(detachedMesh);
     mesh.visible = false;
     enemy[key] = true;
+    this.events.emit('enemy:dismembered', {
+      id: enemy.def.id,
+      uid: enemy.uid,
+      part: key.replace('Detached', ''),
+      x: enemy.x,
+      z: enemy.z,
+      crawling: enemy.crawling,
+    });
 
     if (this.detachedLimbs.length >= 72) {
       const oldest = this.detachedLimbs.shift()!;
@@ -465,6 +500,13 @@ export class EnemyManager {
     enemy.bodyPivot.rotation.z = 0;
     enemy.bodyPivot.position.y = 0.2;
     enemy.bloodTrailTimer = 0.02;
+    this.events.emit('enemy:crawling', {
+      id: enemy.def.id,
+      uid: enemy.uid,
+      x: enemy.x,
+      z: enemy.z,
+      remainingLeg: enemy.leftLegDetached !== enemy.rightLegDetached,
+    });
     this.particles.spawnBloodBurst(enemy.x, 0.42, enemy.z, dirX, dirZ, 18, false);
     this.particles.spawnBloodSplat(enemy.x, enemy.z, 0.95);
   }
@@ -511,152 +553,274 @@ export class EnemyManager {
 
   private startRagdoll(enemy: EnemyInstance): void {
     enemy.ragdollAge = 0;
+    enemy.ragdollSettled = false;
+    enemy.ragdollSampleTimer = 0.15;
 
-    // Death inherits only a small amount of the hit momentum. The old scale made
-    // a heavy impact translate into a long backward launch instead of a collapse.
-    enemy.ragdollVelocityX = THREE.MathUtils.clamp(enemy.knockVx * 0.025, -0.32, 0.32);
-    enemy.ragdollVelocityZ = THREE.MathUtils.clamp(enemy.knockVz * 0.025, -0.32, 0.32);
+    const inheritedX = THREE.MathUtils.clamp(enemy.knockVx * 0.035, -0.65, 0.65);
+    const inheritedZ = THREE.MathUtils.clamp(enemy.knockVz * 0.035, -0.65, 0.65);
+    const localImpulseX = Math.cos(enemy.yaw) * enemy.knockVx - Math.sin(enemy.yaw) * enemy.knockVz;
+    const localImpulseZ = Math.sin(enemy.yaw) * enemy.knockVx + Math.cos(enemy.yaw) * enemy.knockVz;
 
-    const impulseX = Math.cos(enemy.yaw) * enemy.knockVx - Math.sin(enemy.yaw) * enemy.knockVz;
-    const impulseZ = Math.sin(enemy.yaw) * enemy.knockVx + Math.cos(enemy.yaw) * enemy.knockVz;
-    const impulseLength = Math.hypot(impulseX, impulseZ);
+    enemy.bodyPivot.updateWorldMatrix(true, true);
+    const parts: Array<{
+      object: THREE.Object3D;
+      visible: boolean;
+      inverseMass: number;
+      groundRadius: number;
+      angular: THREE.Vector3;
+    }> = [
+      {
+        object: enemy.torsoGroup, visible: true, inverseMass: 0.28,
+        groundRadius: 0.36 * Math.max(enemy.def.widthScale, enemy.def.heightScale),
+        angular: new THREE.Vector3(
+          THREE.MathUtils.clamp(-localImpulseZ * 0.28, -1.7, 1.7) + (Math.random() - 0.5) * 0.7,
+          (Math.random() - 0.5) * 0.55,
+          THREE.MathUtils.clamp(localImpulseX * 0.28, -1.5, 1.5) + (Math.random() - 0.5) * 0.7,
+        ),
+      },
+      {
+        object: enemy.headMesh, visible: enemy.headMesh.visible, inverseMass: 1.15,
+        groundRadius: 0.29 * enemy.def.widthScale,
+        angular: new THREE.Vector3((Math.random() - 0.5) * 2.6, (Math.random() - 0.5) * 1.8, (Math.random() - 0.5) * 2.6),
+      },
+      {
+        object: enemy.leftArm, visible: !enemy.leftArmDetached && enemy.leftArm.visible, inverseMass: 1.8,
+        groundRadius: 0.29 * enemy.def.widthScale,
+        angular: new THREE.Vector3((Math.random() - 0.5) * 3.6, (Math.random() - 0.5) * 2.2, (Math.random() - 0.5) * 3.6),
+      },
+      {
+        object: enemy.rightArm, visible: !enemy.rightArmDetached && enemy.rightArm.visible, inverseMass: 1.8,
+        groundRadius: 0.29 * enemy.def.widthScale,
+        angular: new THREE.Vector3((Math.random() - 0.5) * 3.6, (Math.random() - 0.5) * 2.2, (Math.random() - 0.5) * 3.6),
+      },
+      {
+        object: enemy.leftLeg, visible: !enemy.leftLegDetached && enemy.leftLeg.visible, inverseMass: 1.25,
+        groundRadius: 0.29 * enemy.def.widthScale,
+        angular: new THREE.Vector3((Math.random() - 0.5) * 2.8, (Math.random() - 0.5) * 1.8, (Math.random() - 0.5) * 2.8),
+      },
+      {
+        object: enemy.rightLeg, visible: !enemy.rightLegDetached && enemy.rightLeg.visible, inverseMass: 1.25,
+        groundRadius: 0.29 * enemy.def.widthScale,
+        angular: new THREE.Vector3((Math.random() - 0.5) * 2.8, (Math.random() - 0.5) * 1.8, (Math.random() - 0.5) * 2.8),
+      },
+    ];
 
-    if (enemy.crawling) {
-      // A crawler is already prone; allow only a small shoulder roll.
-      enemy.ragdollTargetX = Math.PI / 2 + (Math.random() - 0.5) * 0.08;
-      enemy.ragdollTargetZ = (Math.random() - 0.5) * 0.16;
-    } else if (impulseLength > 0.12) {
-      // Convert the incoming world-space impulse to the zombie's local axes.
-      // The body tips in the direction it was pushed, rather than receiving
-      // an arbitrary backwards spin.
-      const fallAngle = 0.92 + THREE.MathUtils.clamp(impulseLength / 10, 0, 1) * 0.22;
-      enemy.ragdollTargetX = (impulseZ / impulseLength) * fallAngle;
-      enemy.ragdollTargetZ = (-impulseX / impulseLength) * fallAngle * 0.82;
-    } else {
-      // No meaningful hit direction: let gravity take it onto one shoulder.
-      enemy.ragdollTargetX = (Math.random() < 0.5 ? -1 : 1) * 0.94;
-      enemy.ragdollTargetZ = (Math.random() - 0.5) * 0.28;
+    const byObject = new Map<THREE.Object3D, RagdollSegment>();
+    const created: RagdollSegment[] = [];
+    for (const part of parts) {
+      if (!part.visible) continue;
+      part.object.updateWorldMatrix(true, true);
+      const worldPosition = part.object.getWorldPosition(new THREE.Vector3());
+      const worldQuaternion = part.object.getWorldQuaternion(new THREE.Quaternion());
+      const worldScale = part.object.getWorldScale(new THREE.Vector3());
+
+      this.group.attach(part.object);
+      part.object.position.copy(worldPosition);
+      part.object.quaternion.copy(worldQuaternion);
+      part.object.scale.copy(worldScale);
+      part.object.frustumCulled = false;
+      if (part.object instanceof THREE.Mesh) part.object.castShadow = true;
+
+      const velocity = new THREE.Vector3(
+        inheritedX + (Math.random() - 0.5) * 0.12,
+        part.object === enemy.torsoGroup ? 0 : (Math.random() - 0.5) * 0.08,
+        inheritedZ + (Math.random() - 0.5) * 0.12,
+      );
+      const segment: RagdollSegment = {
+        owner: enemy,
+        object: part.object,
+        previousPosition: worldPosition.clone().sub(velocity.clone().multiplyScalar(0.016)),
+        angularVelocity: part.angular,
+        inverseMass: part.inverseMass,
+        groundRadius: part.groundRadius,
+      };
+      created.push(segment);
+      byObject.set(part.object, segment);
+      this.ragdollSegments.push(segment);
     }
 
-    // Begin with modest angular velocity and let the damped fall do the work.
-    enemy.ragdollAngularVelocityX = enemy.ragdollTargetX * 0.18;
-    enemy.ragdollAngularVelocityZ = enemy.ragdollTargetZ * 0.18;
-
-    // Small joint motion gives the attached limbs some weight without separating them.
-    const flinch = THREE.MathUtils.clamp(0.24 + impulseLength * 0.025, 0.24, 0.62);
-    enemy.ragdollLimbVelocity.set(
-      (Math.random() - 0.5) * flinch,
-      (Math.random() - 0.5) * flinch,
-      (Math.random() - 0.5) * flinch * 0.8,
-      (Math.random() - 0.5) * flinch * 0.8,
-    );
-
-    enemy.bodyPivot.rotation.order = 'YXZ';
-    if (enemy.crawling) {
-      enemy.bodyPivot.rotation.x = Math.PI / 2;
-      enemy.bodyPivot.rotation.y = enemy.yaw;
-      enemy.bodyPivot.rotation.z = 0;
-      enemy.bodyPivot.position.y = 0.2;
-      enemy.ragdollAngularVelocityX = 0;
-      enemy.ragdollAngularVelocityZ = 0;
-      enemy.ragdollLimbVelocity.multiplyScalar(0.25);
+    // Neck, shoulder and hip constraints preserve articulation while allowing
+    // the body parts to swing and collide under gravity.
+    const torso = byObject.get(enemy.torsoGroup);
+    if (torso) {
+      for (const child of [enemy.headMesh, enemy.leftArm, enemy.rightArm, enemy.leftLeg, enemy.rightLeg]) {
+        const segment = byObject.get(child);
+        if (!segment) continue;
+        const anchorWorld = torso.object.position.clone().add(segment.object.position).multiplyScalar(0.5);
+        const anchorA = anchorWorld.clone()
+          .sub(torso.object.position)
+          .applyQuaternion(torso.object.quaternion.clone().invert())
+          .divide(torso.object.scale);
+        const anchorB = anchorWorld.clone()
+          .sub(segment.object.position)
+          .applyQuaternion(segment.object.quaternion.clone().invert())
+          .divide(segment.object.scale);
+        this.ragdollJoints.push({
+          owner: enemy, a: torso, b: segment,
+          localAnchorA: anchorA, localAnchorB: anchorB,
+        });
+      }
     }
+
+    enemy.group.visible = false;
+    this.events.emit('enemy:ragdoll_started', {
+      id: enemy.def.id,
+      uid: enemy.uid,
+      x: enemy.x,
+      z: enemy.z,
+      crawling: enemy.crawling,
+      segmentCount: created.length,
+      impulseX: enemy.knockVx,
+      impulseZ: enemy.knockVz,
+    });
   }
 
-  private updateRagdollBodies(dt: number): void {
-    // A spring-damped angular controller approximates gravity settling the body
-    // into the fall pose, without the large initial spin that looked like a launch.
-    const angularSpring = 17;
-    const angularDamping = 8.25;
-    const limbDamping = Math.exp(-5.6 * dt);
-
-    for (const enemy of this.enemies) {
-      if (!enemy.dying) continue;
-
-      enemy.ragdollAge += dt;
-
-      enemy.ragdollAngularVelocityX += (
-        (enemy.ragdollTargetX - enemy.bodyPivot.rotation.x) * angularSpring -
-        enemy.ragdollAngularVelocityX * angularDamping
-      ) * dt;
-      enemy.ragdollAngularVelocityZ += (
-        (enemy.ragdollTargetZ - enemy.bodyPivot.rotation.z) * angularSpring -
-        enemy.ragdollAngularVelocityZ * angularDamping
-      ) * dt;
-
-      enemy.bodyPivot.rotation.x += enemy.ragdollAngularVelocityX * dt;
-      enemy.bodyPivot.rotation.z += enemy.ragdollAngularVelocityZ * dt;
-      enemy.bodyPivot.rotation.x = THREE.MathUtils.clamp(enemy.bodyPivot.rotation.x, -1.35, 1.72);
-      enemy.bodyPivot.rotation.z = THREE.MathUtils.clamp(enemy.bodyPivot.rotation.z, -1.25, 1.25);
-
-      // Low-amplitude joint flops follow the fall and quickly settle.
-      const joint = enemy.ragdollLimbVelocity;
-      if (!enemy.leftArmDetached) {
-        if (enemy.crawling) enemy.leftArm.rotation.z += joint.x * dt * 0.24;
-        else enemy.leftArm.rotation.x += joint.x * dt;
-      }
-      if (!enemy.rightArmDetached) {
-        if (enemy.crawling) enemy.rightArm.rotation.z += joint.y * dt * 0.24;
-        else enemy.rightArm.rotation.x += joint.y * dt;
-      }
-      if (!enemy.leftLegDetached) enemy.leftLeg.rotation.x += joint.z * dt;
-      if (!enemy.rightLegDetached) enemy.rightLeg.rotation.x += joint.w * dt;
-      joint.multiplyScalar(limbDamping);
-
-      const rx = enemy.bodyPivot.rotation.x;
-      const rz = enemy.bodyPivot.rotation.z;
-      const uprightExtent = 0.92 * enemy.def.heightScale;
-      const sideExtent = 0.22 * Math.max(enemy.def.widthScale, enemy.def.heightScale);
-      const supportHeight =
-        uprightExtent * Math.abs(Math.cos(rx) * Math.cos(rz)) +
-        sideExtent * (Math.abs(Math.sin(rx)) + Math.abs(Math.sin(rz)));
-      enemy.bodyPivot.position.y = Math.max(sideExtent, supportHeight);
-
-      // Only a short residual slide remains after the impact; friction brings it to rest.
-      const moved = this.collision.resolveCircleMovement(
-        enemy.x + enemy.ragdollVelocityX * dt,
-        enemy.z + enemy.ragdollVelocityZ * dt,
-        enemy.def.radius * 0.72,
-      );
-      enemy.x = moved.x;
-      enemy.z = moved.z;
-      enemy.group.position.set(enemy.x, 0, enemy.z);
-      enemy.ragdollVelocityX *= Math.exp(-6.8 * dt);
-      enemy.ragdollVelocityZ *= Math.exp(-6.8 * dt);
-    }
+  private getJointAnchor(segment: RagdollSegment, localAnchor: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
+    return out.copy(localAnchor)
+      .multiply(segment.object.scale)
+      .applyQuaternion(segment.object.quaternion)
+      .add(segment.object.position);
   }
 
   private updateRagdollSegments(dt: number): void {
+    if (this.ragdollSegments.length === 0) return;
+    const steps = Math.max(1, Math.min(3, Math.ceil(dt / (1 / 60))));
+    const stepDt = dt / steps;
+    const damping = Math.exp(-1.45 * stepDt);
+    const gravity = 12.5;
+    const anchorA = new THREE.Vector3();
+    const anchorB = new THREE.Vector3();
+
+    for (const enemy of this.enemies) {
+      if (enemy.dying) enemy.ragdollAge += dt;
+    }
+
+    for (let step = 0; step < steps; step++) {
+      for (const segment of this.ragdollSegments) {
+        const position = segment.object.position;
+        const vx = position.x - segment.previousPosition.x;
+        const vy = position.y - segment.previousPosition.y;
+        const vz = position.z - segment.previousPosition.z;
+        const nextX = position.x + vx * damping;
+        const nextY = position.y + vy * damping - gravity * stepDt * stepDt;
+        const nextZ = position.z + vz * damping;
+        segment.previousPosition.copy(position);
+        position.set(nextX, nextY, nextZ);
+
+        segment.object.rotation.x += segment.angularVelocity.x * stepDt;
+        segment.object.rotation.y += segment.angularVelocity.y * stepDt;
+        segment.object.rotation.z += segment.angularVelocity.z * stepDt;
+        segment.angularVelocity.multiplyScalar(Math.exp(-2.35 * stepDt));
+      }
+
+      for (let iteration = 0; iteration < 8; iteration++) {
+        for (const joint of this.ragdollJoints) {
+          this.getJointAnchor(joint.a, joint.localAnchorA, anchorA);
+          this.getJointAnchor(joint.b, joint.localAnchorB, anchorB);
+          const delta = anchorB.sub(anchorA);
+          const distance = delta.length();
+          if (distance < 1e-5) continue;
+          const totalInverseMass = joint.a.inverseMass + joint.b.inverseMass;
+          if (totalInverseMass <= 0) continue;
+          const correction = delta.multiplyScalar(0.86 / distance);
+          const correctionA = correction.clone().multiplyScalar(joint.a.inverseMass / totalInverseMass);
+          const correctionB = correction.clone().multiplyScalar(-joint.b.inverseMass / totalInverseMass);
+          joint.a.object.position.add(correctionA);
+          joint.a.previousPosition.add(correctionA);
+          joint.b.object.position.add(correctionB);
+          joint.b.previousPosition.add(correctionB);
+        }
+      }
+
+      for (const segment of this.ragdollSegments) {
+        const object = segment.object;
+        if (object.position.y < segment.groundRadius) {
+          const impactVelocityY = object.position.y - segment.previousPosition.y;
+          object.position.y = segment.groundRadius;
+          segment.previousPosition.y = impactVelocityY < -0.018
+            ? object.position.y + Math.abs(impactVelocityY) * 0.09
+            : object.position.y;
+          segment.previousPosition.x = THREE.MathUtils.lerp(segment.previousPosition.x, object.position.x, 0.2);
+          segment.previousPosition.z = THREE.MathUtils.lerp(segment.previousPosition.z, object.position.z, 0.2);
+          segment.angularVelocity.multiplyScalar(0.78);
+        }
+
+        const resolved = this.collision.resolveCircleMovement(
+          object.position.x, object.position.z, Math.min(0.18, segment.groundRadius * 0.55),
+        );
+        if (resolved.hitWall) {
+          object.position.x = resolved.x;
+          object.position.z = resolved.z;
+          segment.previousPosition.x = THREE.MathUtils.lerp(segment.previousPosition.x, resolved.x, 0.72);
+          segment.previousPosition.z = THREE.MathUtils.lerp(segment.previousPosition.z, resolved.z, 0.72);
+        }
+      }
+    }
+
+    // Group segments once per frame. Avoid scanning every ragdoll for each corpse
+    // as large waves can leave hundreds of bodies on the floor.
+    const segmentsByOwner = new Map<number, RagdollSegment[]>();
     for (const segment of this.ragdollSegments) {
-      const target = segment.owner.bodyPivot.localToWorld(segment.localAnchor.clone());
-      const delta = target.sub(segment.object.position);
+      let owned = segmentsByOwner.get(segment.owner.uid);
+      if (!owned) {
+        owned = [];
+        segmentsByOwner.set(segment.owner.uid, owned);
+      }
+      owned.push(segment);
+    }
 
-      const springStrength = 28;
-      const springDamping = 7.2;
-      segment.velocity.x += (delta.x * springStrength - segment.velocity.x * springDamping) * dt;
-      segment.velocity.y += (delta.y * springStrength - segment.velocity.y * springDamping - 11.5) * dt;
-      segment.velocity.z += (delta.z * springStrength - segment.velocity.z * springDamping) * dt;
-      segment.object.position.addScaledVector(segment.velocity, dt);
+    for (const enemy of this.enemies) {
+      if (!enemy.dying) continue;
+      const owned = segmentsByOwner.get(enemy.uid);
+      if (!owned) continue;
+      const torso = owned.find((segment) => segment.object === enemy.torsoGroup);
+      if (!torso) continue;
 
-      segment.object.rotation.x += segment.angularVelocity.x * dt;
-      segment.object.rotation.y += segment.angularVelocity.y * dt;
-      segment.object.rotation.z += segment.angularVelocity.z * dt;
-      segment.angularVelocity.multiplyScalar(Math.exp(-4.8 * dt));
+      enemy.x = torso.object.position.x;
+      enemy.z = torso.object.position.z;
+      let maxSegmentSpeed = 0;
+      let maxAngularSpeed = 0;
 
-      if (segment.object.position.y < segment.groundRadius) {
-        segment.object.position.y = segment.groundRadius;
-        if (segment.velocity.y < -1.2) segment.velocity.y *= -0.16;
-        else segment.velocity.y = 0;
-        segment.velocity.x *= 0.68;
-        segment.velocity.z *= 0.68;
-        segment.angularVelocity.multiplyScalar(0.62);
+      for (const segment of owned) {
+        maxSegmentSpeed = Math.max(
+          maxSegmentSpeed,
+          segment.object.position.distanceTo(segment.previousPosition) / Math.max(dt, 1e-4),
+        );
+        maxAngularSpeed = Math.max(maxAngularSpeed, segment.angularVelocity.length());
+      }
+
+      enemy.ragdollSampleTimer -= dt;
+      if (enemy.ragdollSampleTimer <= 0) {
+        enemy.ragdollSampleTimer = 0.35;
+        this.events.emit('enemy:ragdoll_sample', {
+          id: enemy.def.id,
+          uid: enemy.uid,
+          x: enemy.x,
+          z: enemy.z,
+          torsoY: torso.object.position.y,
+          torsoRotationX: torso.object.rotation.x,
+          torsoRotationZ: torso.object.rotation.z,
+          maxSegmentSpeed,
+          segmentCount: owned.length,
+        });
+      }
+
+      if (!enemy.ragdollSettled && enemy.ragdollAge > 0.9 &&
+          maxSegmentSpeed < 0.075 && maxAngularSpeed < 0.3) {
+        enemy.ragdollSettled = true;
+        this.events.emit('enemy:ragdoll_settled', {
+          id: enemy.def.id,
+          uid: enemy.uid,
+          x: enemy.x,
+          z: enemy.z,
+          elapsedSeconds: enemy.ragdollAge,
+        });
       }
     }
   }
 
   public updateCorpses(dt: number): void {
     this.updateDetachedLimbs(dt);
-    this.updateRagdollBodies(dt);
     this.updateRagdollSegments(dt);
   }
 
@@ -667,6 +831,9 @@ export class EnemyManager {
         this.group.remove(this.ragdollSegments[i].object);
         this.ragdollSegments.splice(i, 1);
       }
+    }
+    for (let i = this.ragdollJoints.length - 1; i >= 0; i--) {
+      if (deadIds.has(this.ragdollJoints[i].owner.uid)) this.ragdollJoints.splice(i, 1);
     }
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       if (!this.enemies[i].alive) this.disposeEnemyAt(i);
@@ -815,7 +982,7 @@ export class EnemyManager {
     // Rebuild spatial hash grid for fast neighbor separation
     this.grid.clear();
     for (let i = 0; i < this.enemies.length; i++) {
-      if (this.enemies[i].alive) {
+      if (this.enemies[i].alive && (this.testFocusUid === null || this.enemies[i].uid === this.testFocusUid)) {
         this.grid.insert(this.enemies[i]);
       }
     }
@@ -826,6 +993,7 @@ export class EnemyManager {
       if (e.dying) continue;
 
       if (!e.alive) continue;
+      if (this.testFocusUid !== null && e.uid !== this.testFocusUid) continue;
 
       if (e.hitFlashTimer > 0) {
         e.hitFlashTimer -= dt;
@@ -1038,7 +1206,13 @@ export class EnemyManager {
     this.enemies.splice(index, 1);
   }
 
+  setTestFocus(uid: number | null): void {
+    this.testFocusUid = uid;
+  }
+
   clear(): void {
+    this.testFocusUid = null;
+    this.ragdollJoints.length = 0;
     for (const segment of this.ragdollSegments) {
       this.group.remove(segment.object);
     }

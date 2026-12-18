@@ -14,7 +14,8 @@ import { ProjectileManager } from '../weapons/ProjectileManager';
 import { WeaponManager } from '../weapons/WeaponManager';
 import { WorldManager } from '../world/WorldManager';
 import { EventBus } from './EventBus';
-import { GamePhase, GameSettings, HUDState, RadarMarker } from './GameState';
+import { GamePhase, GameSettings, HUDState, RadarMarker, TestFacilityHUDState } from './GameState';
+import { TestSessionLogger, TestSessionSummary } from './TestSessionLogger';
 import { SceneManager } from './SceneManager';
 
 const _raycaster = new THREE.Raycaster();
@@ -24,6 +25,13 @@ const _aimHit = new THREE.Vector3();
 const _muzzlePos = new THREE.Vector3();
 const _aimDir = new THREE.Vector2();
 const _projVec = new THREE.Vector3();
+
+const TEST_ROOMS = [
+  { id: 'walker', label: 'Walker Bay', typeId: 'walker', centerZ: -25.5 },
+  { id: 'runner', label: 'Runner Bay', typeId: 'runner', centerZ: -8.5 },
+  { id: 'brute', label: 'Brute Bay', typeId: 'brute', centerZ: 8.5 },
+  { id: 'exploder', label: 'Exploder Bay', typeId: 'exploder', centerZ: 25.5 },
+] as const;
 
 export class Game {
   readonly events = new EventBus();
@@ -45,6 +53,14 @@ export class Game {
   private phase: GamePhase = 'menu';
   private settings: GameSettings;
   private mapProvider = new ProceduralMapProvider();
+  private campaignBlueprint: Awaited<ReturnType<ProceduralMapProvider['generateBlueprint']>> | null = null;
+  private readonly testLogger = new TestSessionLogger();
+  private testRoomIndex = 0;
+  private testSpecimenUids: Array<number | null> = [null, null, null, null];
+  private testSpawnCounts = [0, 0, 0, 0];
+  private testSnapshotTimer = 0.4;
+  private testStateTimer = 0;
+  private phaseBeforePause: GamePhase = 'playing';
 
   private score = 0;
   private kills = 0;
@@ -105,6 +121,7 @@ export class Game {
     this.events.on('enemy:killed', (payload) => {
       this.kills += 1;
       this.score += payload.score;
+      if (this.phase === 'testing') return;
       this.shop.addCurrency(payload.currency);
       this.saveSystem.recordXp(payload.xp);
     });
@@ -118,6 +135,7 @@ export class Game {
       { name: 'Sector 01 — Downtown Grid', latitude: 51.5074, longitude: -0.1278, radiusMeters: 120 },
       4207,
     );
+    this.campaignBlueprint = blueprint;
     this.world.buildFromBlueprint(blueprint);
     this.normalMode.setSpawnZones(blueprint.zombieSpawnZones);
     this.setupMenuDiorama();
@@ -132,7 +150,7 @@ export class Game {
   }
 
   private syncInputMenuMode(): void {
-    this.input.setMenuActive(this.phase !== 'playing' || this.uiModalOpen);
+    this.input.setMenuActive((this.phase !== 'playing' && this.phase !== 'testing') || this.uiModalOpen);
   }
 
   private setupMenuDiorama(): void {
@@ -158,6 +176,11 @@ export class Game {
   }
 
   startNewGame(): void {
+    if (this.testLogger.isActive) this.finishTestSession('restart');
+    if (!this.world.getBlueprint() && this.campaignBlueprint) {
+      this.world.buildFromBlueprint(this.campaignBlueprint);
+      this.normalMode.setSpawnZones(this.campaignBlueprint.zombieSpawnZones);
+    }
     this.audio.playUIClick();
     this.audio.startAmbientMusic();
 
@@ -204,7 +227,8 @@ export class Game {
   }
 
   pauseGame(): void {
-    if (this.phase === 'playing') {
+    if (this.phase === 'playing' || this.phase === 'testing') {
+      this.phaseBeforePause = this.phase;
       this.phase = 'paused';
       this.input.clearHeldState();
       this.syncInputMenuMode();
@@ -214,14 +238,182 @@ export class Game {
 
   resumeGame(): void {
     if (this.phase === 'paused') {
-      this.phase = 'playing';
+      this.phase = this.phaseBeforePause;
       this.syncInputMenuMode();
       this.clock.getDelta();
       this.emitHUD();
     }
   }
 
+  startTestLevel(): void {
+    if (this.testLogger.isActive) this.finishTestSession('re-entered test level');
+    this.audio.playUIClick();
+    this.audio.stopAmbientMusic();
+
+    this.enemies.clear();
+    this.projectiles.clear();
+    this.particles.clear();
+    this.weapons.reset();
+    for (const weapon of this.weapons.getAllStates()) this.weapons.unlockWeapon(weapon.def.id);
+    this.weapons.switchTo('pistol');
+    this.shop.reset();
+    this.normalMode.reset();
+    this.world.buildZombieTestFacility();
+
+    this.score = 0;
+    this.kills = 0;
+    this.lastWaveReward = 0;
+    this.showObjectivesMap = false;
+    this.scavengedCratesThisWave.clear();
+    this.nearbyCrateId = null;
+    this.testRoomIndex = 0;
+    this.testSpecimenUids = [null, null, null, null];
+    this.testSpawnCounts = [0, 0, 0, 0];
+    this.testSnapshotTimer = 0.4;
+    this.testStateTimer = 0;
+
+    this.phase = 'testing';
+    this.syncInputMenuMode();
+    this.player.setMenuPreviewVisibility(true);
+    this.player.reset(0, TEST_ROOMS[0].centerZ - 5.3);
+    this.player.setWeaponVisual('pistol', '#38bdf8');
+    this.aimWorldX = 0;
+    this.aimWorldZ = TEST_ROOMS[0].centerZ + 1.5;
+    this.cameraController.setTarget(this.player.x, this.player.z, true);
+    this.cameraController.recenter(this.settings.cameraDistance);
+
+    this.testLogger.start(this.events, {
+      mode: 'zombie-test-facility',
+      rooms: TEST_ROOMS,
+      weaponsAvailableAtStart: this.weapons.getHUDWeapons().map((weapon) => weapon.id),
+      worldBounds: this.collision.getWorldHalfSize(),
+      browser: navigator.userAgent,
+    });
+
+    for (let i = 0; i < TEST_ROOMS.length; i++) {
+      const room = TEST_ROOMS[i];
+      const specimen = this.enemies.spawnEnemy(room.typeId, 0, room.centerZ + 1.0);
+      this.testSpecimenUids[i] = specimen.uid;
+      this.testSpawnCounts[i] = 1;
+    }
+    this.enemies.setTestFocus(this.testSpecimenUids[0]);
+    this.events.emit('test:room_changed', {
+      roomId: TEST_ROOMS[0].id,
+      roomLabel: TEST_ROOMS[0].label,
+      enemyId: TEST_ROOMS[0].typeId,
+    });
+    this.emitTestFacilityState();
+    this.emitHUD();
+  }
+
+  selectTestRoom(index: number): void {
+    if (this.phase !== 'testing') return;
+    const safeIndex = Math.max(0, Math.min(TEST_ROOMS.length - 1, Math.floor(index)));
+    this.testRoomIndex = safeIndex;
+    const room = TEST_ROOMS[safeIndex];
+    this.player.reset(0, room.centerZ - 5.3);
+    this.aimWorldX = 0;
+    this.aimWorldZ = room.centerZ + 1.5;
+    this.cameraController.setTarget(this.player.x, this.player.z, true);
+    this.enemies.setTestFocus(this.testSpecimenUids[safeIndex]);
+    this.events.emit('test:room_changed', {
+      roomId: room.id,
+      roomLabel: room.label,
+      enemyId: room.typeId,
+    });
+    this.emitTestFacilityState();
+    this.emitHUD();
+  }
+
+  spawnTestSpecimen(): void {
+    if (this.phase !== 'testing') return;
+    const room = TEST_ROOMS[this.testRoomIndex];
+    const spawnCount = ++this.testSpawnCounts[this.testRoomIndex];
+    const x = (Math.random() - 0.5) * 1.8;
+    const specimen = this.enemies.spawnEnemy(room.typeId, x, room.centerZ + 1.0 + (Math.random() - 0.5) * 0.8);
+    this.testSpecimenUids[this.testRoomIndex] = specimen.uid;
+    this.enemies.setTestFocus(specimen.uid);
+    this.testLogger.record('test:spawn_button', {
+      roomId: room.id, enemyId: room.typeId, uid: specimen.uid, spawnCount,
+    });
+    this.events.emit('test:specimen_spawned', {
+      roomId: room.id,
+      roomLabel: room.label,
+      enemyId: room.typeId,
+      uid: specimen.uid,
+      spawnCount,
+    });
+    this.emitTestFacilityState();
+  }
+
+  downloadTestLog(): void {
+    if (this.phase !== 'testing') return;
+    this.testLogger.downloadSnapshot(this.createTestSummary('manual download'));
+  }
+
+  private createTestSummary(reason: string): TestSessionSummary {
+    const spawnedByRoom: Record<string, number> = {};
+    TEST_ROOMS.forEach((room, index) => { spawnedByRoom[room.id] = this.testSpawnCounts[index]; });
+    return {
+      reason,
+      activeRoomId: TEST_ROOMS[this.testRoomIndex].id,
+      activeRoomLabel: TEST_ROOMS[this.testRoomIndex].label,
+      spawnedByRoom,
+      kills: this.kills,
+      elapsedSeconds: Math.round(this.testLogger.elapsedSeconds * 100) / 100,
+      playerPosition: { x: this.player.x, z: this.player.z },
+    };
+  }
+
+  private finishTestSession(reason: string): void {
+    if (!this.testLogger.isActive) return;
+    const summary = this.createTestSummary(reason);
+    this.testLogger.record('session_exit', summary);
+    this.testLogger.finishAndDownload(summary);
+    this.enemies.setTestFocus(null);
+    this.events.emit('test:state', null);
+  }
+
+  private emitTestFacilityState(): void {
+    if (this.phase !== 'testing') return;
+    const room = TEST_ROOMS[this.testRoomIndex];
+    const activeEnemies = this.enemies.getActiveEnemies();
+    const rooms = TEST_ROOMS.map((entry, index) => {
+      const uid = this.testSpecimenUids[index];
+      const specimen = uid === null ? undefined : activeEnemies.find((enemy) => enemy.uid === uid);
+      return {
+        id: entry.id,
+        label: entry.label,
+        enemyId: entry.typeId,
+        specimenState: !specimen ? 'not spawned' as const : specimen.alive ? 'alive' as const : 'dead' as const,
+        spawnCount: this.testSpawnCounts[index],
+      };
+    });
+    const current = rooms[this.testRoomIndex];
+    const enemyName = room.typeId === 'brute'
+      ? 'Armoured Brute'
+      : room.typeId === 'exploder'
+        ? 'Volatile Exploder'
+        : room.typeId === 'runner'
+          ? 'Runner'
+          : 'Walker';
+    this.events.emit('test:state', {
+      rooms,
+      activeRoomId: room.id,
+      activeRoomLabel: room.label,
+      activeEnemyName: enemyName,
+      activeSpecimenState: current.specimenState,
+      elapsedSeconds: Math.round(this.testLogger.elapsedSeconds * 10) / 10,
+      logEventCount: this.testLogger.eventCount,
+    });
+  }
+
   returnToMainMenu(): void {
+    if (this.testLogger.isActive) this.finishTestSession('returned to main menu');
+    if (!this.world.getBlueprint() && this.campaignBlueprint) {
+      this.world.buildFromBlueprint(this.campaignBlueprint);
+      this.normalMode.setSpawnZones(this.campaignBlueprint.zombieSpawnZones);
+    }
     this.audio.stopAmbientMusic();
     this.input.clearHeldState();
     this.setupMenuDiorama();
@@ -229,7 +421,7 @@ export class Game {
   }
 
   switchWeapon(weaponId: string): void {
-    if (this.phase !== 'playing' && this.phase !== 'shop') return;
+    if (this.phase !== 'playing' && this.phase !== 'testing' && this.phase !== 'shop') return;
     if (this.weapons.switchTo(weaponId)) {
       const st = this.weapons.getActiveState();
       this.player.setWeaponVisual(st.def.id, st.def.color);
@@ -294,7 +486,7 @@ export class Game {
       score: this.score,
       kills: this.kills,
       wave: this.normalMode.currentWave,
-      waveLabel: this.normalMode.waveLabel,
+      waveLabel: this.phase === 'testing' ? 'ZOMBIE TEST FACILITY' : this.normalMode.waveLabel,
       enemiesRemaining: this.normalMode.getEnemiesRemaining(),
       enemiesTotalInWave: this.normalMode.getTotalEnemiesInWave(),
       activeWeaponId: active.def.id,
@@ -531,6 +723,24 @@ export class Game {
     if (!fired) return;
 
     const def = fired.def;
+    if (this.phase === 'testing') {
+      this.testLogger.record('weapon_fired', {
+        weaponId: def.id,
+        weaponName: def.name,
+        ammoInMagazine: this.weapons.getActiveState().magAmmo,
+        playerX: this.player.x,
+        playerZ: this.player.z,
+        aimX: this.aimWorldX,
+        aimZ: this.aimWorldZ,
+      });
+      this.events.emit('test:weapon_fired', {
+        weaponId: def.id,
+        weaponName: def.name,
+        ammo: this.weapons.getActiveState().magAmmo,
+        x: this.player.x,
+        z: this.player.z,
+      });
+    }
     const dmg = this.weapons.getEffectiveDamage(fired);
 
     this.player.getMuzzleWorldPosition(_muzzlePos);
@@ -615,7 +825,8 @@ export class Game {
       return;
     }
 
-    // Active Gameplay ('playing')
+    // Active gameplay: campaign survival or zombie test facility.
+    const isTestMode = this.phase === 'testing';
     if (this.input.wasActionPressed('PAUSE')) {
       this.pauseGame();
       this.input.endFrame();
@@ -713,7 +924,7 @@ export class Game {
 
     this.player.update(dt, moveX, moveZ, this.aimWorldX, this.aimWorldZ, snap.sprintHeld);
     this.weapons.update(dt);
-    this.checkNearbyInteractable();
+    if (!isTestMode) this.checkNearbyInteractable();
 
     this.tryFireWeapon(snap.fireHeld, snap.fireJustPressed);
 
@@ -761,8 +972,8 @@ export class Game {
       (shake) => this.cameraController.addShake(shake, this.settings.screenShake),
     );
 
-    // Wave progression & shop transition
-    this.normalMode.update(dt, this.player.x, this.player.z, (reward) => {
+    // Wave progression only runs in the campaign mode.
+    if (!isTestMode) this.normalMode.update(dt, this.player.x, this.player.z, (reward) => {
       this.lastWaveReward = reward;
       this.shop.addCurrency(reward);
       this.saveSystem.recordWaveCleared();
@@ -784,6 +995,42 @@ export class Game {
       this.settings.buildingFade,
       dt,
     );
+
+    if (isTestMode) {
+      this.testSnapshotTimer -= dt;
+      this.testStateTimer -= dt;
+      if (this.testSnapshotTimer <= 0) {
+        this.testSnapshotTimer = 0.75;
+        const specimen = this.enemies.getActiveEnemies().find((enemy) =>
+          enemy.uid === this.testSpecimenUids[this.testRoomIndex]
+        );
+        this.testLogger.record('player_snapshot', {
+          x: this.player.x,
+          z: this.player.z,
+          health: this.player.health,
+          armor: this.player.armor,
+          weaponId: this.weapons.getActiveState().def.id,
+          roomId: TEST_ROOMS[this.testRoomIndex].id,
+          activeSpecimen: specimen ? {
+            uid: specimen.uid,
+            alive: specimen.alive,
+            health: specimen.health,
+            x: specimen.x,
+            z: specimen.z,
+            crawling: specimen.crawling,
+            dying: specimen.dying,
+            leftArmDetached: specimen.leftArmDetached,
+            rightArmDetached: specimen.rightArmDetached,
+            leftLegDetached: specimen.leftLegDetached,
+            rightLegDetached: specimen.rightLegDetached,
+          } : null,
+        });
+      }
+      if (this.testStateTimer <= 0) {
+        this.testStateTimer = 0.3;
+        this.emitTestFacilityState();
+      }
+    }
 
     this.hudEmitTimer += dt;
     if (this.hudEmitTimer >= 0.05) {

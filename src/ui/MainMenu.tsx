@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { Gamepad2, Play, Settings } from 'lucide-react';
+import { FlaskConical, Gamepad2, Play, Settings } from 'lucide-react';
 import { EventBus } from '../core/EventBus';
 import { PersistentSaveData } from '../core/GameState';
 import {
@@ -18,6 +18,7 @@ interface MainMenuProps {
   bindings: ControllerBindings;
   disabled?: boolean;
   onPlay: () => void;
+  onTestFacility: () => void;
   onOpenSettings: () => void;
 }
 
@@ -29,6 +30,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   bindings,
   disabled = false,
   onPlay,
+  onTestFacility,
   onOpenSettings,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -75,6 +77,16 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             {inputMode === 'controller' && (
               <PromptBadge inputMode={inputMode} action="CONFIRM" bindings={bindings} />
             )}
+          </button>
+
+          <button
+            type="button"
+            data-nav-item="true"
+            onClick={onTestFacility}
+            className="flex h-12 items-center gap-2 rounded-lg border border-emerald-400/40 bg-emerald-950/70 px-5 text-sm font-semibold text-emerald-200 transition-colors hover:border-emerald-300/70 hover:bg-emerald-900/80 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <FlaskConical className="h-4 w-4" />
+            <span>Zombie Test Facility</span>
           </button>
 
           <button

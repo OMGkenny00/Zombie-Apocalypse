@@ -5,7 +5,7 @@ import {
   InputDeviceMode,
 } from '../input/InputTypes';
 
-export type GamePhase = 'menu' | 'playing' | 'shop' | 'paused' | 'gameover';
+export type GamePhase = 'menu' | 'playing' | 'testing' | 'shop' | 'paused' | 'gameover';
 
 export interface GameSettings {
   masterVolume: number;
@@ -67,6 +67,24 @@ export interface RadarMarker {
   x: number;
   z: number;
   kind: 'walker' | 'runner' | 'brute' | 'exploder';
+}
+
+export interface TestFacilityRoomState {
+  id: string;
+  label: string;
+  enemyId: string;
+  specimenState: 'alive' | 'dead' | 'not spawned';
+  spawnCount: number;
+}
+
+export interface TestFacilityHUDState {
+  rooms: TestFacilityRoomState[];
+  activeRoomId: string;
+  activeRoomLabel: string;
+  activeEnemyName: string;
+  activeSpecimenState: 'alive' | 'dead' | 'not spawned';
+  elapsedSeconds: number;
+  logEventCount: number;
 }
 
 export interface HUDState {
