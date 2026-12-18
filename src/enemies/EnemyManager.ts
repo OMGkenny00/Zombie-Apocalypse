@@ -199,21 +199,6 @@ export class EnemyManager {
     torso.receiveShadow = true;
     torsoGroup.add(torso);
 
-    // Distinct silhouette details per zombie class
-    if (def.id === 'brute') {
-      const armor = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.44, 0.44), accentMat);
-      armor.position.set(0, 0.08, 0);
-      armor.castShadow = true;
-      const shoulderL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.32), accentMat);
-      shoulderL.position.set(-0.46, 0.24, 0);
-      const shoulderR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.32), accentMat);
-      shoulderR.position.set(0.46, 0.24, 0);
-      torsoGroup.add(armor, shoulderL, shoulderR);
-    } else if (def.id === 'exploder') {
-      const core = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.5, 0.48), accentMat);
-      core.position.set(0, 0.03, 0.04);
-      torsoGroup.add(core);
-    }
     bodyModel.add(torsoGroup);
 
     // Head + glowing eyes
