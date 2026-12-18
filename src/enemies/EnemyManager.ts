@@ -587,16 +587,19 @@ export class EnemyManager {
         detail(torsoGroup, [0.42, 0.38, 0.44], [0.55, 0.22, 0.02], skinMat);
         detail(torsoGroup, [0.96, 0.42, 0.12], [0, 0.12, 0.25], torsoMat);
         break;
-      case 'exploder':
-        // Distended, faceted belly is the defining feature; green tissue and
-        // crack-like strips sit on the separate torso assembly.
-        addPlate(torsoGroup, [0.72, 0.72, 0.58], [0, -0.16, 0.22]);
-        addPlate(torsoGroup, [0.58, 0.22, 0.62], [0, -0.34, 0.25]);
-        addPlate(torsoGroup, [0.12, 0.42, 0.08], [-0.2, -0.12, 0.53], [0, 0, -0.35]);
-        addPlate(torsoGroup, [0.1, 0.34, 0.08], [0.18, -0.2, 0.53], [0, 0, 0.42]);
-        addPlate(torsoGroup, [0.12, 0.18, 0.08], [0.02, 0.12, 0.51]);
+      case 'exploder': {
+        const bellyRoot = new THREE.Group();
+        bellyRoot.name = 'ExploderBellyWeakPoint';
+        torsoGroup.add(bellyRoot);
+        addPlate(bellyRoot, [0.72, 0.72, 0.58], [0, -0.16, 0.22]);
+        addPlate(bellyRoot, [0.58, 0.22, 0.62], [0, -0.34, 0.25]);
+        addPlate(bellyRoot, [0.12, 0.42, 0.08], [-0.2, -0.12, 0.53], [0, 0, -0.35]);
+        addPlate(bellyRoot, [0.1, 0.34, 0.08], [0.18, -0.2, 0.53], [0, 0, 0.42]);
+        addPlate(bellyRoot, [0.12, 0.18, 0.08], [0.02, 0.12, 0.51]);
+        detail(bellyRoot, [0.22, 0.24, 0.08], [0, -0.12, 0.58], coreMat).name = 'InfectedBellyCore';
         addRaggedHem(torsoGroup, -0.5, 0.8);
         break;
+      }
       case 'spitter':
         // Enlarged throat sac, open jaw and asymmetrical shoulder pustules.
         addPlate(torsoGroup, [0.36, 0.42, 0.36], [0, 0.2, 0.18]);
@@ -708,14 +711,19 @@ export class EnemyManager {
         addPlate(torsoGroup, [0.2, 0.62, 0.22], [-0.62, -0.02, 0.02], skinMat, [0, 0, -0.4]);
         addSecondArm(-1, -0.12, 0.12, 0.68);
         break;
-      case 'broodmother':
-        addPlate(torsoGroup, [0.78, 0.88, 0.72], [0, -0.36, 0.24]);
-        addPlate(torsoGroup, [0.56, 0.5, 0.5], [0, -0.38, 0.5]);
+      case 'broodmother': {
+        const spawnSac = new THREE.Group();
+        spawnSac.name = 'BroodmotherSpawnSac';
+        torsoGroup.add(spawnSac);
+        addPlate(spawnSac, [0.78, 0.88, 0.72], [0, -0.36, 0.24]);
+        addPlate(spawnSac, [0.56, 0.5, 0.5], [0, -0.38, 0.5]);
+        detail(spawnSac, [0.2, 0.24, 0.08], [0, -0.38, 0.78], coreMat).name = 'SpawnSacCore';
         for (const side of [-1, 1]) {
-          addPlate(torsoGroup, [0.18, 0.44, 0.18], [side * 0.4, 0.1, -0.2]);
+          addPlate(spawnSac, [0.18, 0.44, 0.18], [side * 0.4, 0.1, -0.2]);
         }
         addHair(headMesh, 0.64, 0.28);
         break;
+      }
       case 'darkling':
         // Red rim and glossy black eye centres are separate high-contrast layers.
         addPlate(headMesh, [0.26, 0.22, 0.08], [-0.13, 0.04, 0.29]);
@@ -773,17 +781,20 @@ export class EnemyManager {
         addSecondArm(1, -0.18, -0.12, 0.82);
         for (let i = 0; i < 8; i++) addSpike(torsoGroup, (i - 3.5) * 0.18, 0.42 + (i % 2) * 0.16, -0.3, 0.22);
         break;
-      case 'butcher':
+      case 'butcher': {
         headMesh.scale.set(0.9, 0.9, 0.9);
         rightArm.scale.set(2.2, 2.2, 1.8);
-        // Huge cleaver assembly on the right arm; separate rectangular blade,
-        // spine and grip detail read clearly from the isometric camera.
-        addPlate(rightArm, [0.24, 0.3, 0.28], [0, -0.02, 0.38]);
-        addPlate(rightArm, [0.82, 0.16, 0.5], [0, -0.06, 0.68]);
-        addPlate(rightArm, [0.16, 0.88, 0.5], [0.32, -0.34, 0.68]);
-        addPlate(rightArm, [0.08, 0.72, 0.14], [-0.28, -0.34, 0.68]);
+        const cleaverRoot = new THREE.Group();
+        cleaverRoot.name = 'ButcherCleaverWeapon';
+        cleaverRoot.position.set(0, -0.02, 0.38);
+        rightArm.add(cleaverRoot);
+        addArmorPlate(cleaverRoot, [0.24, 0.3, 0.28], [0, 0, 0]);
+        addArmorPlate(cleaverRoot, [0.82, 0.16, 0.5], [0, -0.04, 0.3]);
+        addArmorPlate(cleaverRoot, [0.16, 0.88, 0.5], [0.32, -0.32, 0.3]);
+        addArmorPlate(cleaverRoot, [0.08, 0.72, 0.14], [-0.28, -0.32, 0.3]);
         addPlate(torsoGroup, [0.9, 0.72, 0.12], [0, 0.04, 0.25]);
         break;
+      }
       case 'nest_mother':
         leftLeg.scale.set(1.1, 0.65, 1.2);
         rightLeg.scale.set(1.1, 0.65, 1.2);
