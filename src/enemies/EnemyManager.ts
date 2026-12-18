@@ -600,16 +600,21 @@ export class EnemyManager {
         addRaggedHem(torsoGroup, -0.5, 0.8);
         break;
       }
-      case 'spitter':
-        // Enlarged throat sac, open jaw and asymmetrical shoulder pustules.
-        addPlate(torsoGroup, [0.36, 0.42, 0.36], [0, 0.2, 0.18]);
-        addPlate(torsoGroup, [0.26, 0.28, 0.25], [0, -0.02, 0.3]);
+      case 'spitter': {
+        const throatRoot = new THREE.Group();
+        throatRoot.name = 'SpitterThroatAndJawGrowth';
+        throatRoot.position.set(0, 0.12, 0.16);
+        torsoGroup.add(throatRoot);
+        addPlate(throatRoot, [0.36, 0.42, 0.36], [0, 0.08, 0.02]);
+        addPlate(throatRoot, [0.26, 0.28, 0.25], [0, -0.14, 0.14]);
+        detail(throatRoot, [0.18, 0.2, 0.08], [0, -0.08, 0.28], coreMat).name = 'AcidThroatSac';
         addPlate(headMesh, [0.32, 0.13, 0.2], [0, -0.27, 0.28]);
         addPlate(headMesh, [0.18, 0.08, 0.12], [0, -0.36, 0.3]);
         for (const [x, y, s] of [[-0.38, 0.28, 0.18], [0.38, 0.22, 0.14], [-0.32, -0.08, 0.12], [0.28, -0.18, 0.13]] as Array<[number, number, number]>) {
           addPlate(torsoGroup, [s, s, s], [x, y, -0.18]);
         }
         break;
+      }
       case 'screamer':
         headMesh.scale.set(0.94, 1.06, 0.94);
         addPlate(headMesh, [0.12, 0.34, 0.14], [-0.25, 0.16, -0.08]);
